@@ -1,0 +1,2026 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="only dark">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Заметки">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>Визуальные Заметки</title>
+  <style>
+    * { 
+      box-sizing: border-box; margin: 0; padding: 0; 
+      user-select: none; -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    body, html { 
+      width: 100%; height: 100%; overflow: hidden; 
+      background: #0a0a0a; color: #fff; 
+      font-family: system-ui, -apple-system, sans-serif; 
+      overscroll-behavior: none;
+    }
+
+    .hidden { display: none !important; }
+    
+    #canvas-container {
+      width: 100vw; height: 100vh; height: 100dvh; position: relative; 
+      overflow: hidden; touch-action: none;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    
+    #world {
+      position: absolute; width: 4000px; height: 4000px;
+      transform-origin: 0 0; top: 0; left: 0;
+      will-change: transform;
+    }
+
+    svg { position: absolute; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+    path.node-line { fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; }
+    path.box-line { fill: none; stroke: rgba(255, 255, 255, 0.25); stroke-width: 1.5; stroke-dasharray: 4 4; }
+
+    /* Главный узел */
+    .node {
+      position: absolute; display: flex; flex-direction: column; align-items: center;
+      transform: translateX(-50%); z-index: 3;
+    }
+    .node.raised { z-index: 20; }
+
+    /* Точка (цвет можно менять кнопкой 🎨) */
+    .node-dot {
+      width: 32px; height: 32px; border-radius: 50%; border: 2.5px solid var(--c, #fff);
+      background: #000; display: flex; align-items: center; justify-content: center;
+      transition: background 0.2s, box-shadow 0.2s;
+      touch-action: none;
+    }
+
+    .node-dot.selected {
+      background: var(--c, #fff); box-shadow: 0 0 16px var(--glow, rgba(255,255,255,0.9));
+    }
+
+    .node-dot-inner {
+      width: 10px; height: 10px; border-radius: 50%; background: var(--c, #fff); pointer-events: none;
+    }
+
+    .node-dot.selected .node-dot-inner { background: #000; }
+
+    /* Редактирование заголовка */
+    .node-title-input {
+      margin-top: 6px; background: rgba(0,0,0,0.85); padding: 4px 10px;
+      border-radius: 6px; border: 1px solid rgba(255,255,255,0.25);
+      font-size: 14px; font-weight: bold; color: #fff; text-align: center;
+      outline: none; min-width: 90px; max-width: 190px; font-family: inherit;
+      user-select: text; -webkit-user-select: text;
+    }
+    .node-title-input:focus {
+      border-color: #fff; background: rgba(20,20,20,0.95);
+    }
+
+    /* Мини-панель инструментов (переносится на 2 строки, чтобы влезала в экран) */
+    .node-toolbar {
+      position: absolute; bottom: calc(100% + 6px); display: none; gap: 4px;
+      flex-wrap: wrap; justify-content: center; width: max-content; max-width: 290px;
+      background: #1e1e1e; border: 1px solid #444; border-radius: 8px;
+      padding: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.7); z-index: 10;
+    }
+
+    .node-toolbar.active { display: flex; }
+
+    .tool-btn {
+      background: #333; color: #fff; border: none; padding: 6px 10px;
+      border-radius: 6px; font-size: 12px; display: flex; align-items: center; gap: 2px;
+      font-family: inherit; white-space: nowrap;
+    }
+    .tool-btn:active { background: #555; }
+    .tool-btn.danger { color: #ff5252; }
+
+    /* Свободно перемещаемая карточка */
+    .draggable-box {
+      position: absolute; background: rgba(20, 20, 20, 0.97);
+      border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 8px;
+      padding: 6px; display: flex; flex-direction: column; gap: 6px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.7);
+      z-index: 2; transform: translateX(-50%);
+    }
+    .draggable-box.with-footer { padding-bottom: 26px; }
+
+    /* Шапка перетаскивания поля */
+    .box-drag-handle {
+      width: 100%; height: 22px; background: rgba(255,255,255,0.08);
+      border-radius: 4px; display: flex; align-items: center;
+      justify-content: space-between; padding: 0 8px; color: #aaa; font-size: 11px;
+      touch-action: none; flex: 0 0 auto;
+    }
+    .bh-btns { display: flex; align-items: center; }
+
+    .btn-delete-box {
+      background: transparent; border: none; color: #888; 
+      font-size: 14px; padding: 2px 6px; line-height: 1;
+    }
+    .btn-delete-box:active { color: #ff5252; }
+
+    .node-text-editor {
+      width: 100%; background: transparent; border: none; color: #ddd;
+      font-size: 14px; resize: none; outline: none; min-height: 40px;
+      font-family: inherit; line-height: 1.4; overflow: hidden;
+      user-select: text; -webkit-user-select: text;
+    }
+
+    /* Контент карточек */
+    .media-card-content {
+      width: 100%; display: flex; justify-content: center; align-items: center; overflow: hidden;
+      position: relative;
+    }
+
+    .media-card-content img { 
+      width: 100%; height: auto; max-height: none; object-fit: contain;
+      border-radius: 4px; display: block; pointer-events: none;
+    }
+    
+    .media-card-content video {
+      width: 100%; height: auto; max-height: none; display: block;
+      border-radius: 4px; background: #000;
+    }
+
+    /* Аудиоплеер: перемотка, ±10 с, скорость */
+    .audio-player { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 2px 0; }
+    .ap-name { font-size: 11px; color: #aaa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ap-row { display: flex; align-items: center; gap: 8px; }
+    .ap-btn {
+      background: #333; color: #fff; border: none; border-radius: 16px;
+      min-width: 32px; height: 32px; padding: 0 10px; font-size: 12px; font-family: inherit;
+    }
+    .ap-btn:active { background: #555; }
+    .ap-play {
+      width: 42px; height: 42px; min-width: 42px; border-radius: 50%; padding: 0;
+      font-size: 16px; background: #fff; color: #000; flex: 0 0 auto;
+    }
+    .ap-play:active { background: #ccc; }
+    .ap-seek { flex: 1; min-width: 0; height: 30px; accent-color: #fff; touch-action: none; }
+    .ap-meta { justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+    .ap-ctrls { display: flex; gap: 4px; }
+    .ap-time { font-size: 11px; color: #bbb; font-variant-numeric: tabular-nums; }
+    .media-err { font-size: 11px; color: #ff8a80; display: none; }
+    .media-err.show { display: block; }
+
+    /* Изменение размера карточки */
+    .resize-handle {
+      position: absolute; right: 0; bottom: 0; width: 22px; height: 22px;
+      touch-action: none; display: flex; align-items: center;
+      justify-content: center; font-size: 11px; color: rgba(255,255,255,0.5);
+      border-top-left-radius: 4px; background: rgba(255,255,255,0.1);
+    }
+    .resize-handle:after { content: '◢'; }
+
+    /* Панель верхних кнопок (прокручивается вбок, чтобы все кнопки были доступны) */
+    .top-controls {
+      position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; z-index: 100;
+      display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto;
+      scrollbar-width: none; touch-action: pan-x; padding-bottom: 2px;
+    }
+    .top-controls::-webkit-scrollbar { display: none; }
+
+    .control-btn {
+      background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.2);
+      padding: 8px 14px; border-radius: 20px; font-size: 12px; backdrop-filter: blur(5px);
+      white-space: nowrap; flex: 0 0 auto; font-family: inherit;
+    }
+    .control-btn:active { background: rgba(255,255,255,0.3); }
+
+    /* Поиск */
+    #search-panel {
+      position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px;
+      z-index: 200; background: #1a1a1a; border: 1px solid #444; border-radius: 12px;
+      padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.8);
+      max-height: 65vh; display: flex; flex-direction: column; gap: 8px;
+    }
+    .search-row { display: flex; gap: 6px; }
+    #search-input {
+      flex: 1; min-width: 0; background: #0a0a0a; color: #fff; border: 1px solid #555;
+      border-radius: 8px; padding: 9px 12px; font-size: 15px; outline: none; font-family: inherit;
+      user-select: text; -webkit-user-select: text;
+    }
+    #search-input:focus { border-color: #fff; }
+    #search-results { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .search-item { padding: 8px 10px; background: #262626; border-radius: 8px; }
+    .search-item:active { background: #3a3a3a; }
+    .search-item b { display: block; font-size: 14px; }
+    .search-item span { display: block; font-size: 12px; color: #aaa; margin-top: 2px; word-break: break-word; }
+    .search-empty { padding: 8px; font-size: 13px; color: #888; }
+
+    /* Просмотр фото на весь экран */
+    #viewer { position: fixed; inset: 0; background: rgba(0,0,0,0.96); z-index: 300; }
+    #viewer-scroll {
+      position: absolute; inset: 0; overflow: auto; display: flex;
+      touch-action: pan-x pan-y;
+    }
+    #viewer-img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
+    #viewer-img.zoomed { max-width: none; max-height: none; width: 250%; }
+    #viewer-close { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; z-index: 310; }
+
+    /* Запись голоса и уведомления */
+    #rec-bar {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 350;
+      background: #2a1414; border: 1px solid #ff5252; border-radius: 28px;
+      padding: 8px 10px 8px 16px; display: flex; align-items: center; gap: 10px; font-size: 14px;
+    }
+    #rec-dot { color: #ff5252; animation: blink 1s infinite; }
+    @keyframes blink { 50% { opacity: 0.2; } }
+    #toast {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 400;
+      background: #222; border: 1px solid #555; color: #fff; padding: 10px 16px;
+      border-radius: 20px; font-size: 13px; max-width: 90vw; text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="top-controls">
+    <button class="control-btn" onclick="undo()">↩ Назад</button>
+    <button class="control-btn" onclick="redo()">↪ Вперёд</button>
+    <button class="control-btn" onclick="centerCanvas()">🎯 В центр</button>
+    <button class="control-btn" onclick="openSearch()">🔍 Поиск</button>
+    <button class="control-btn" onclick="collapseAll()">⊟ Свернуть всё</button>
+    <button class="control-btn" onclick="exportBackup()">📥 Бэкап</button>
+    <button class="control-btn" onclick="importBackup()">📤 Восстановить</button>
+    <button class="control-btn hidden" id="install-btn" onclick="installApp()">📲 Установить</button>
+  </div>
+
+  <div id="search-panel" class="hidden">
+    <div class="search-row">
+      <input id="search-input" type="search" placeholder="Поиск по заметкам…" autocomplete="off">
+      <button class="control-btn" onclick="closeSearch()">✕</button>
+    </div>
+    <div id="search-results"></div>
+  </div>
+
+  <div id="canvas-container">
+    <div id="world">
+      <svg id="svg-lines"></svg>
+      <div id="nodes-container"></div>
+    </div>
+  </div>
+
+  <div id="viewer" class="hidden">
+    <button class="control-btn" id="viewer-close" onclick="closeViewer()">✕</button>
+    <div id="viewer-scroll"><img id="viewer-img" alt=""></div>
+  </div>
+
+  <div id="rec-bar" class="hidden">
+    <span id="rec-dot">●</span>
+    <span id="rec-time">0:00</span>
+    <button class="control-btn" onclick="stopRecording(false)">⏹ Готово</button>
+    <button class="control-btn" onclick="stopRecording(true)">✕</button>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+
+  <input type="file" id="file-input" style="display:none">
+  <input type="file" id="backup-input" accept=".json,application/json" style="display:none" onchange="handleImportFile(event)">
+
+  <script>
+    let nodes = {};
+    let activeToolbarId = null;
+    let currentAttachNodeId = null;
+
+    let historyStack = [];
+    let redoStack = [];
+
+    // Параметры трансформы и тача
+    let scale = 1, panX = 0, panY = 0;
+    let isDraggingCanvas = false;
+    let touchOnControl = false;     // палец начал жест на ползунке/видео/поле ввода — не мешаем им
+    
+    let draggingTarget = null;
+    let dragMoved = false;
+    let dragOriginX = 0, dragOriginY = 0;
+    let suppressClickUntil = 0;
+    let dragStartX = 0, dragStartY = 0;
+    let startBoxWidth = 0;
+
+    let startPanX = 0, startPanY = 0;
+    let startScale = 1, startDistance = 0;
+    let isTransformPending = false;
+    let lastRasterScale = 1;
+
+    const world = document.getElementById('world');
+    const container = document.getElementById('canvas-container');
+    const nodesContainer = document.getElementById('nodes-container');
+    const svgEl = document.getElementById('svg-lines');
+
+    const NODE_COLORS = [null, '#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc', '#f783ac'];
+    const MAX_AUDIO_MB = 50, MAX_VIDEO_MB = 80;
+
+    // ===== ВИРТУАЛИЗАЦИЯ: на экране существуют только те элементы, что рядом с видимой областью =====
+    let visibleIds = [];            // id заметок, у которых раскрыты все родители
+    const nodeEls = new Map();      // id заметки -> { el, toolbar }
+    const boxEls = new Map();       // id карточки -> { el }
+    const edgeEls = new Map();      // ключ линии -> <path>
+    const boxHeightCache = new Map();
+    let pendingTA = [];
+    let pendingMeasure = [];
+    let lastCull = 0;
+    let cullTimer = null;
+
+    // ===== УВЕДОМЛЕНИЯ =====
+    let toastTimer = null;
+    function toast(msg, ms = 2500) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
+    }
+    function hideToast() {
+      clearTimeout(toastTimer);
+      document.getElementById('toast').classList.add('hidden');
+    }
+
+    // ===== ХРАНИЛИЩЕ БАЗЫ ДАННЫХ =====
+    // Заметки лежат под ключом current_nodes (формат прежний). Аудио и видео — отдельным
+    // хранилищем 'media' в виде файлов (Blob), поэтому не тормозят сохранение и перемотку.
+    const DB_NAME = 'VisualNotesDB_v6';
+    const STORE_NAME = 'app_state';
+    const MEDIA_STORE = 'media';
+    let dbPromise = null;
+    let dirty = false;
+    let saveTimer = null;
+    let savingChain = Promise.resolve();
+    let savingDisabled = false;
+    let lastSaveAlert = 0;
+
+    function initDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 2);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+          if (!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE);
+        };
+        req.onsuccess = (e) => {
+          const db = e.target.result;
+          db.onversionchange = () => { db.close(); dbPromise = null; };
+          resolve(db);
+        };
+        req.onerror = (e) => reject(e.target.error);
+        req.onblocked = () => toast('Закройте другие вкладки этого приложения — идёт обновление базы', 7000);
+      });
+    }
+
+    function getDB() {
+      if (!dbPromise) {
+        dbPromise = initDB().catch(e => { dbPromise = null; throw e; });
+      }
+      return dbPromise;
+    }
+
+    async function dbSave(data) {
+      try {
+        const db = await getDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).put(data, 'current_nodes');
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+      } catch (e) {
+        console.error('Save error:', e);
+        dirty = true;
+        if (Date.now() - lastSaveAlert > 30000) {
+          lastSaveAlert = Date.now();
+          alert('Не удалось сохранить данные: ' + (e && e.message ? e.message : e) + '\nСделайте бэкап (кнопка 📥).');
+        }
+        return false;
+      }
+    }
+
+    // Ошибка чтения НЕ скрывается: иначе пустое состояние перезаписало бы ваши данные
+    async function dbLoad() {
+      const db = await getDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get('current_nodes');
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function mediaPut(id, blob) {
+      const db = await getDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(MEDIA_STORE, 'readwrite');
+        tx.objectStore(MEDIA_STORE).put(blob, id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    }
+
+    async function mediaGet(id) {
+      const db = await getDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(MEDIA_STORE, 'readonly');
+        const req = tx.objectStore(MEDIA_STORE).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    // Чистка файлов, на которые больше нет ссылок (только при запуске, когда история «Назад» пуста)
+    async function mediaGC() {
+      const ref = new Set();
+      Object.values(nodes).forEach(n => n.boxes.forEach(b => { if (b.mediaRef) ref.add(b.id); }));
+      const db = await getDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction(MEDIA_STORE, 'readwrite');
+        const st = tx.objectStore(MEDIA_STORE);
+        const rq = st.getAllKeys();
+        rq.onsuccess = () => { rq.result.forEach(k => { if (!ref.has(k)) st.delete(k); }); };
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      });
+    }
+
+    async function dataUrlToBlob(url) {
+      const r = await fetch(url);
+      return r.blob();
+    }
+
+    // Старые аудио, лежавшие внутри заметок как текст (base64), переезжают в файловое хранилище
+    async function migrateInlineMedia(obj) {
+      let changed = 0;
+      for (const n of Object.values(obj)) {
+        for (const b of n.boxes) {
+          if ((b.type === 'audio' || b.type === 'video') && typeof b.data === 'string' && b.data.startsWith('data:')) {
+            try {
+              const blob = await dataUrlToBlob(b.data);
+              await mediaPut(b.id, blob);
+              b.mediaRef = true;
+              b.mime = blob.type || b.mime;
+              b.size = blob.size;
+              delete b.data;
+              changed++;
+            } catch (e) {
+              console.warn('Не удалось перенести медиа', b.id, e);
+            }
+          }
+        }
+      }
+      return changed;
+    }
+
+    function flushSave() {
+      clearTimeout(saveTimer);
+      if (!dirty || savingDisabled) return Promise.resolve(false);
+      dirty = false;
+      savingChain = savingChain.then(() => dbSave(nodes));
+      return savingChain;
+    }
+
+    // Частые события (набор текста) сохраняются с задержкой, а не на каждую букву
+    function queueSave() {
+      dirty = true;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(flushSave, 600);
+    }
+
+    async function storageSave(data, pushUndo = true) {
+      if (pushUndo && Object.keys(data).length > 0) {
+        saveStateForUndo();
+      }
+      dirty = true;
+      return flushSave();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushSave();
+    });
+    window.addEventListener('pagehide', flushSave);
+
+    // ===== ИСТОРИЯ (Назад / Вперёд). Картинки в снимках хранятся ссылками, поэтому память не раздувается =====
+    const internTable = new Map();
+    const internRev = [];
+
+    function snapshotNodes() {
+      return JSON.stringify(nodes, (k, v) => {
+        if (k === 'data' && typeof v === 'string' && v.length > 256) {
+          let t = internTable.get(v);
+          if (t === undefined) {
+            t = internRev.length;
+            internRev.push(v);
+            internTable.set(v, t);
+          }
+          return '@@m' + t;
+        }
+        return v;
+      });
+    }
+
+    function restoreSnapshot(s) {
+      return JSON.parse(s, (k, v) => {
+        if (k === 'data' && typeof v === 'string' && v.startsWith('@@m')) {
+          return internRev[+v.slice(3)];
+        }
+        return v;
+      });
+    }
+
+    function saveStateForUndo() {
+      historyStack.push(snapshotNodes());
+      if (historyStack.length > 30) historyStack.shift();
+      redoStack.length = 0;
+    }
+
+    function applyRestoredState() {
+      activeToolbarId = null;
+      storageSave(nodes, false);
+      render();
+    }
+
+    function undo() {
+      if (historyStack.length === 0) return;
+      redoStack.push(snapshotNodes());
+      nodes = restoreSnapshot(historyStack.pop());
+      applyRestoredState();
+    }
+
+    function redo() {
+      if (redoStack.length === 0) return;
+      historyStack.push(snapshotNodes());
+      nodes = restoreSnapshot(redoStack.pop());
+      applyRestoredState();
+    }
+
+    // Один снимок «до начала набора текста», чтобы «Назад» не терял правки
+    let typingSnap = false, typingTimer = null;
+    function noteTyping() {
+      if (!typingSnap) {
+        saveStateForUndo();
+        typingSnap = true;
+      }
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => { typingSnap = false; }, 4000);
+    }
+
+    // ===== БЭКАП (аудио и видео упаковываются в файл кусками, без раздувания памяти) =====
+    async function pushBase64(blob, parts) {
+      const CH = 3 * 1024 * 1024; // кратно 3 байтам — куски base64 склеиваются без ошибок
+      for (let off = 0; off < blob.size; off += CH) {
+        const s = await new Promise((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => { const u = r.result; res(u.slice(u.indexOf(',') + 1)); };
+          r.onerror = () => rej(r.error);
+          r.readAsDataURL(blob.slice(off, off + CH));
+        });
+        parts.push(s);
+      }
+    }
+
+    async function nodeToParts(n, parts) {
+      const media = [];
+      const copy = Object.assign({}, n);
+      copy.boxes = [];
+      for (const box of n.boxes) {
+        if (box.mediaRef) {
+          const b = Object.assign({}, box);
+          delete b.mediaRef;
+          const blob = await mediaGet(box.id);
+          if (blob) {
+            b.data = '__MEDIA_' + media.length + '__';
+            b.mime = blob.type || b.mime;
+            media.push(blob);
+          }
+          copy.boxes.push(b);
+        } else {
+          copy.boxes.push(box);
+        }
+      }
+      const json = JSON.stringify(copy);
+      if (!media.length) { parts.push(json); return; }
+      const pieces = json.split(/"__MEDIA_(\d+)__"/);
+      for (let i = 0; i < pieces.length; i++) {
+        if (i % 2 === 0) {
+          parts.push(pieces[i]);
+        } else {
+          const blob = media[+pieces[i]];
+          parts.push('"data:' + (blob.type || 'application/octet-stream') + ';base64,');
+          await pushBase64(blob, parts);
+          parts.push('"');
+        }
+      }
+    }
+
+    async function exportBackup() {
+      try {
+        if (!nodes || Object.keys(nodes).length === 0) {
+          alert('Нет данных для выгрузки!');
+          return;
+        }
+        toast('Готовлю бэкап…', 120000);
+
+        const parts = ['\uFEFF{\n'];
+        const ids = Object.keys(nodes);
+        for (let i = 0; i < ids.length; i++) {
+          parts.push(JSON.stringify(ids[i]) + ': ');
+          await nodeToParts(nodes[ids[i]], parts);
+          parts.push(i < ids.length - 1 ? ',\n' : '\n');
+        }
+        parts.push('}');
+
+        const blob = new Blob(parts, { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const fileName = `visual_notes_backup_${Date.now()}.json`;
+
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+
+        setTimeout(() => {
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        }, 5000);
+        toast('Бэкап готов');
+      } catch (e) {
+        hideToast();
+        alert('Ошибка при выгрузке файла: ' + e.message);
+      }
+    }
+
+    function importBackup() {
+      const input = document.getElementById('backup-input');
+      input.value = '';
+      input.click();
+    }
+
+    function handleImportFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      
+      reader.onload = async (e) => {
+        try {
+          let rawText = e.target.result;
+
+          if (rawText.charCodeAt(0) === 0xFEFF) {
+            rawText = rawText.slice(1);
+          }
+
+          let parsedData = JSON.parse(rawText);
+
+          if (typeof parsedData === 'string') {
+            parsedData = JSON.parse(parsedData);
+          }
+
+          if (typeof parsedData === 'object' && parsedData !== null && !Array.isArray(parsedData)) {
+            const normalized = normalizeNodes(parsedData);
+            if (Object.keys(normalized).length === 0) {
+              alert('Ошибка: в файле нет заметок.');
+              return;
+            }
+            toast('Загружаю данные…', 60000);
+            await migrateInlineMedia(normalized);
+            saveStateForUndo();
+            nodes = normalized;
+            savingDisabled = false;
+            activeToolbarId = null;
+            await storageSave(nodes, false);
+            centerCanvas();
+            render();
+            hideToast();
+            alert('Данные из файла успешно восстановлены!');
+          } else {
+            alert('Ошибка: неверная структура файла бэкапа.');
+          }
+        } catch (err) {
+          hideToast();
+          alert('Ошибка при чтении файла: ' + err.message);
+        }
+      };
+      
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    // Приводит данные (из базы или из бэкапа) к корректному виду, чтобы ничего не падало
+    function normalizeNodes(raw) {
+      const out = {};
+      Object.keys(raw).forEach(key => {
+        const n = raw[key];
+        if (!n || typeof n !== 'object' || Array.isArray(n)) return;
+        const node = Object.assign({}, n, {
+          id: key,
+          title: typeof n.title === 'string' ? n.title : '',
+          x: Number.isFinite(n.x) ? n.x : 2000,
+          y: Number.isFinite(n.y) ? n.y : 2000,
+          parentId: (typeof n.parentId === 'string' && n.parentId) ? n.parentId : null,
+          childrenIds: Array.isArray(n.childrenIds) ? n.childrenIds.filter(c => typeof c === 'string') : [],
+          isSelected: !!n.isSelected,
+          color: (typeof n.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(n.color)) ? n.color : undefined,
+          boxes: []
+        });
+        (Array.isArray(n.boxes) ? n.boxes : []).forEach((b, i) => {
+          if (!b || typeof b !== 'object') return;
+          const box = Object.assign({}, b);
+          box.id = (typeof b.id === 'string' && b.id) ? b.id : `box_${key}_${i}`;
+          box.type = ['text', 'image', 'audio', 'video'].includes(b.type) ? b.type : 'text';
+          box.offsetX = Number.isFinite(b.offsetX) ? b.offsetX : (Number.isFinite(b.x) ? b.x - node.x : 0);
+          box.offsetY = Number.isFinite(b.offsetY) ? b.offsetY : (Number.isFinite(b.y) ? b.y - node.y : 50);
+          box.width = Number.isFinite(b.width) ? b.width : 240;
+          node.boxes.push(box);
+        });
+        out[key] = node;
+      });
+
+      // Согласуем связи родитель <-> дети
+      Object.values(out).forEach(node => {
+        if (node.parentId && !out[node.parentId]) node.parentId = null;
+      });
+      Object.values(out).forEach(node => {
+        node.childrenIds = Array.from(new Set(node.childrenIds)).filter(c => out[c] && out[c].parentId === node.id);
+      });
+      Object.values(out).forEach(node => {
+        if (node.parentId && !out[node.parentId].childrenIds.includes(node.id)) {
+          out[node.parentId].childrenIds.push(node.id);
+        }
+      });
+      return out;
+    }
+
+    function defaultNodes() {
+      return {
+        'root': {
+          id: 'root', title: 'Заметки', 
+          boxes: [{ id: 'b_root', type: 'text', text: 'Главная ветка', offsetX: 0, offsetY: 50, width: 240 }], 
+          parentId: null, childrenIds: [], x: 2000, y: 2000, isSelected: true
+        }
+      };
+    }
+
+    async function init() {
+      let saved = null;
+      let loadedOk = false;
+      try {
+        saved = await dbLoad();
+        loadedOk = true;
+      } catch (e) {
+        console.error('Load error:', e);
+        // Не сохраняем ничего, пока не удалось прочитать старые данные — иначе можно их затереть
+        savingDisabled = true;
+        alert('Не удалось прочитать сохранённые заметки. Чтобы ничего не затереть, автосохранение отключено до перезапуска. Перезагрузите страницу.');
+      }
+
+      if (!saved) {
+        try {
+          const localRaw = localStorage.getItem('visual_notes_v5_db');
+          if (localRaw) {
+            saved = JSON.parse(localRaw);
+            if (!savingDisabled) await dbSave(saved);
+          }
+        } catch(e) {}
+      }
+
+      let hadData = false;
+      if (saved && typeof saved === 'object' && Object.keys(saved).length > 0) {
+        nodes = normalizeNodes(saved);
+        hadData = Object.keys(nodes).length > 0;
+      }
+
+      if (!nodes || Object.keys(nodes).length === 0) {
+        nodes = defaultNodes();
+        if (!savingDisabled) await storageSave(nodes, false);
+      }
+
+      if (!savingDisabled) {
+        try {
+          const moved = await migrateInlineMedia(nodes);
+          if (moved) await storageSave(nodes, false);
+          if (loadedOk && hadData) await mediaGC();
+        } catch (e) { console.warn('Media init:', e); }
+      }
+
+      // Просим браузер не удалять данные при нехватке места
+      try {
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+      } catch (e) {}
+
+      centerCanvas();
+      render();
+    }
+
+    function centerCanvas() {
+      scale = 1;
+      let cx = 2000, cy = 2000;
+      const roots = Object.values(nodes).filter(n => !n.parentId);
+      const r = nodes.root || roots[0];
+      if (r) { cx = r.x; cy = r.y; }
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      panX = (w / 2) - cx;
+      panY = (h / 2) - cy;
+      applyTransform();
+      updateCulling();
+      refreshRaster();
+    }
+
+    function applyTransform() {
+      if (!isTransformPending) {
+        isTransformPending = true;
+        requestAnimationFrame(() => {
+          world.style.transform = `translate3d(${panX}px, ${panY}px, 0px) scale(${scale})`;
+          isTransformPending = false;
+          if (performance.now() - lastCull > 120) updateCulling();
+        });
+      }
+      clearTimeout(cullTimer);
+      cullTimer = setTimeout(updateCulling, 160);
+    }
+
+    // Перерисовка текста в чёткости после зума (иначе после увеличения он остаётся размытым)
+    function refreshRaster() {
+      lastRasterScale = scale;
+      world.style.willChange = 'auto';
+      requestAnimationFrame(() => requestAnimationFrame(() => { world.style.willChange = 'transform'; }));
+    }
+
+    // ===== ГЕОМЕТРИЯ И ОТСЕЧЕНИЕ =====
+    function viewRect(m) {
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      return { l: (-panX - m) / scale, t: (-panY - m) / scale, r: (w - panX + m) / scale, b: (h - panY + m) / scale };
+    }
+    function inRect(v, l, t, r, b) {
+      return !(r < v.l || l > v.r || b < v.t || t > v.b);
+    }
+
+    const BOX_DEFAULT_H = { image: 420, audio: 140, video: 260, text: 160 };
+    function boxH(box) {
+      return boxHeightCache.get(box.id) || BOX_DEFAULT_H[box.type] || 160;
+    }
+    function nodeInRect(v, n) {
+      return inRect(v, n.x - 150, n.y - 110, n.x + 150, n.y + 80);
+    }
+    function boxInRect(v, n, box) {
+      const bx = n.x + box.offsetX, by = n.y + box.offsetY;
+      const hw = (box.width || 240) / 2 + 10;
+      return inRect(v, bx - hw, by - 5, bx + hw, by + boxH(box) + 10);
+    }
+    function isFocused(el) {
+      return !!document.activeElement && el.contains(document.activeElement);
+    }
+    // Элемент нельзя удалять, пока в нём печатают или играет аудио/видео
+    function isBusy(el) {
+      if (isFocused(el)) return true;
+      const m = el.querySelector('audio,video');
+      return !!m && !m.paused;
+    }
+
+    function nodeEdgeD(p, n) {
+      const sx = p.x, sy = p.y + 16, ex = n.x, ey = n.y + 16;
+      const dy = (ey - sy) / 2;
+      return `M ${sx} ${sy} C ${sx} ${sy + dy}, ${ex} ${ey - dy}, ${ex} ${ey}`;
+    }
+    function boxEdgeD(n, box) {
+      return `M ${n.x} ${n.y + 16} L ${n.x + box.offsetX} ${n.y + box.offsetY}`;
+    }
+    function setPath(key, cls, d, color) {
+      let p = edgeEls.get(key);
+      if (!p) {
+        p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('class', cls);
+        if (color) { p.style.stroke = color; p.style.strokeOpacity = '0.75'; }
+        svgEl.appendChild(p);
+        edgeEls.set(key, p);
+      }
+      p.setAttribute('d', d);
+    }
+
+    function syncEdges(v) {
+      const wanted = new Set();
+      for (const id of visibleIds) {
+        const n = nodes[id];
+        if (!n) continue;
+        if (n.parentId && nodes[n.parentId]) {
+          const p = nodes[n.parentId];
+          if (inRect(v, Math.min(p.x, n.x), Math.min(p.y, n.y), Math.max(p.x, n.x), Math.max(p.y, n.y) + 32)) {
+            const k = 'e:' + id;
+            wanted.add(k);
+            if (!edgeEls.has(k)) setPath(k, 'node-line', nodeEdgeD(p, n), n.color);
+          }
+        }
+        if (n.isSelected && n.boxes) {
+          for (const box of n.boxes) {
+            const bx = n.x + box.offsetX, by = n.y + box.offsetY;
+            if (inRect(v, Math.min(n.x, bx), Math.min(n.y + 16, by), Math.max(n.x, bx), Math.max(n.y + 16, by))) {
+              const k = 'b:' + box.id;
+              wanted.add(k);
+              if (!edgeEls.has(k)) setPath(k, 'box-line', boxEdgeD(n, box));
+            }
+          }
+        }
+      }
+      edgeEls.forEach((p, k) => {
+        if (!wanted.has(k)) { p.remove(); edgeEls.delete(k); }
+      });
+    }
+
+    // Создаёт элементы для того, что рядом с экраном, и удаляет то, что далеко
+    function updateCulling() {
+      lastCull = performance.now();
+      clearTimeout(cullTimer);
+      const make = viewRect(400);
+      const keep = viewRect(1200);
+
+      for (const id of visibleIds) {
+        const node = nodes[id];
+        if (!node) continue;
+
+        const rec = nodeEls.get(id);
+        if (!rec) {
+          if (nodeInRect(make, node)) createNodeEl(node);
+        } else if (!nodeInRect(keep, node) && !isFocused(rec.el)) {
+          rec.el.remove();
+          nodeEls.delete(id);
+        }
+
+        if (node.isSelected && node.boxes) {
+          for (const box of node.boxes) {
+            const brec = boxEls.get(box.id);
+            if (!brec) {
+              if (boxInRect(make, node, box)) createBoxEl(node, box);
+            } else if (!boxInRect(keep, node, box) && !isBusy(brec.el)) {
+              destroyBoxEl(box.id);
+            }
+          }
+        }
+      }
+
+      syncEdges(make);
+      flushLayoutTasks();
+    }
+
+    // Все чтения размеров делаются пачкой, чтобы браузер не пересчитывал вёрстку на каждый элемент
+    function flushLayoutTasks() {
+      if (pendingTA.length) {
+        const list = pendingTA; pendingTA = [];
+        list.forEach(t => { t.style.height = 'auto'; });
+        const hs = list.map(t => t.scrollHeight);
+        list.forEach((t, i) => { t.style.height = hs[i] + 'px'; });
+      }
+      if (pendingMeasure.length) {
+        const list = pendingMeasure; pendingMeasure = [];
+        const hs = list.map(m => m.el.offsetHeight);
+        list.forEach((m, i) => { if (hs[i] > 0) boxHeightCache.set(m.id, hs[i]); });
+      }
+    }
+
+    function createNodeEl(node) {
+      const active = activeToolbarId === node.id;
+      const div = document.createElement('div');
+      div.className = 'node' + (active ? ' raised' : '');
+      div.id = `node-el-${node.id}`;
+      div.dataset.nodeId = node.id;
+      if (node.color) {
+        div.style.setProperty('--c', node.color);
+        div.style.setProperty('--glow', node.color);
+      }
+
+      div.innerHTML = `
+        <div class="node-toolbar ${active ? 'active' : ''}">
+          <button class="tool-btn" data-act="addChild">➕ Подзаметка</button>
+          <button class="tool-btn" data-act="addTextBox">➕ Поле</button>
+          <button class="tool-btn" data-act="photo">📷 Фото</button>
+          <button class="tool-btn" data-act="video">🎬 Видео</button>
+          <button class="tool-btn" data-act="audio">🎙 Аудио</button>
+          <button class="tool-btn" data-act="record">⏺ Запись</button>
+          <button class="tool-btn" data-act="color">🎨</button>
+          ${node.parentId ? '<button class="tool-btn danger" data-act="deleteNode">🗑</button>' : ''}
+        </div>
+
+        <div class="node-dot ${node.isSelected ? 'selected' : ''}" data-act="toggle">
+          <div class="node-dot-inner"></div>
+        </div>
+
+        <input class="node-title-input" />
+      `;
+
+      div.querySelector('.node-dot').dataset.id = node.id;
+      const input = div.querySelector('.node-title-input');
+      input.value = node.title;
+      input.addEventListener('focus', () => setActiveToolbar(node.id));
+      input.addEventListener('input', () => updateTitle(node.id, input.value));
+
+      div.style.left = `${node.x}px`;
+      div.style.top = `${node.y}px`;
+      nodesContainer.appendChild(div);
+      nodeEls.set(node.id, { el: div, toolbar: div.querySelector('.node-toolbar') });
+    }
+
+    // ===== МЕДИА: плееры =====
+    function fmtTime(s) {
+      if (!isFinite(s) || s < 0) s = 0;
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+      return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
+    }
+
+    function pauseOthers(except) {
+      document.querySelectorAll('audio,video').forEach(m => { if (m !== except && !m.paused) m.pause(); });
+    }
+
+    function buildAudioPlayer(box) {
+      const wrap = document.createElement('div');
+      wrap.className = 'audio-player';
+      wrap.innerHTML = `
+        <div class="ap-name"></div>
+        <div class="ap-row">
+          <button class="ap-btn ap-play">▶</button>
+          <input type="range" class="ap-seek" min="0" max="1000" value="0" step="1">
+        </div>
+        <div class="ap-row ap-meta">
+          <span class="ap-time">0:00 / 0:00</span>
+          <span class="ap-ctrls">
+            <button class="ap-btn ap-back">−10с</button>
+            <button class="ap-btn ap-fwd">+10с</button>
+            <button class="ap-btn ap-speed">1×</button>
+          </span>
+        </div>
+        <div class="media-err">⚠ Файл недоступен</div>
+      `;
+      const audio = document.createElement('audio');
+      audio.preload = 'metadata';
+      wrap.appendChild(audio);
+
+      const q = s => wrap.querySelector(s);
+      const playBtn = q('.ap-play'), seek = q('.ap-seek'), timeEl = q('.ap-time'), errEl = q('.media-err');
+      q('.ap-name').textContent = '🎙 ' + (box.name || 'Аудио');
+
+      let scrubbing = false;
+      const dur = () => (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : 0;
+      const update = () => {
+        const d = dur();
+        if (!scrubbing) seek.value = d ? Math.round(audio.currentTime / d * 1000) : 0;
+        timeEl.textContent = fmtTime(audio.currentTime) + ' / ' + fmtTime(d);
+      };
+
+      audio.addEventListener('timeupdate', update);
+      audio.addEventListener('durationchange', update);
+      audio.addEventListener('loadedmetadata', () => {
+        // Записи с микрофона часто сообщают «бесконечную» длину — из-за этого не работала перемотка
+        if (audio.duration === Infinity) {
+          const fix = () => { audio.removeEventListener('timeupdate', fix); audio.currentTime = 0; update(); };
+          audio.addEventListener('timeupdate', fix);
+          audio.currentTime = 1e101;
+        }
+        update();
+      });
+      audio.addEventListener('play', () => { playBtn.textContent = '⏸'; pauseOthers(audio); });
+      audio.addEventListener('pause', () => { playBtn.textContent = '▶'; });
+      audio.addEventListener('ended', () => { playBtn.textContent = '▶'; update(); });
+      audio.addEventListener('error', () => { if (audio.getAttribute('src') || audio.src) errEl.classList.add('show'); });
+
+      playBtn.addEventListener('click', () => {
+        if (audio.paused) { audio.play().catch(() => {}); } else { audio.pause(); }
+      });
+
+      seek.addEventListener('input', () => {
+        scrubbing = true;
+        const d = dur();
+        if (d) {
+          audio.currentTime = (seek.value / 1000) * d;
+          timeEl.textContent = fmtTime(audio.currentTime) + ' / ' + fmtTime(d);
+        }
+      });
+      const endScrub = () => { scrubbing = false; update(); };
+      seek.addEventListener('change', endScrub);
+      seek.addEventListener('touchend', endScrub);
+      seek.addEventListener('touchcancel', endScrub);
+
+      const jump = (delta) => {
+        const d = dur();
+        audio.currentTime = Math.max(0, Math.min(d || Number.MAX_SAFE_INTEGER, audio.currentTime + delta));
+      };
+      q('.ap-back').addEventListener('click', () => jump(-10));
+      q('.ap-fwd').addEventListener('click', () => jump(10));
+
+      const speeds = [1, 1.25, 1.5, 2, 0.75];
+      let si = 0;
+      q('.ap-speed').addEventListener('click', (e) => {
+        si = (si + 1) % speeds.length;
+        audio.playbackRate = speeds[si];
+        e.currentTarget.textContent = speeds[si] + '×';
+      });
+
+      return { el: wrap, media: audio, errEl };
+    }
+
+    function buildVideoPlayer(box, boxDiv) {
+      const wrap = document.createElement('div');
+      wrap.className = 'media-card-content';
+      const video = document.createElement('video');
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.setAttribute('playsinline', '');
+      const errEl = document.createElement('div');
+      errEl.className = 'media-err';
+      errEl.textContent = '⚠ Видео недоступно';
+      video.addEventListener('loadedmetadata', () => {
+        if (boxDiv.offsetHeight > 0) boxHeightCache.set(box.id, boxDiv.offsetHeight);
+      });
+      video.addEventListener('play', () => pauseOthers(video));
+      video.addEventListener('error', () => { if (video.getAttribute('src') || video.src) errEl.classList.add('show'); });
+      wrap.appendChild(video);
+      return { el: wrap, media: video, errEl };
+    }
+
+    // Файл берётся из хранилища и отдаётся плееру как blob-адрес (это даёт нормальную перемотку)
+    function attachMedia(box, boxDiv, mediaEl, errEl) {
+      const give = (blob) => {
+        const rec = boxEls.get(box.id);
+        if (!rec || rec.el !== boxDiv) return; // карточку уже убрали с экрана
+        if (!blob) { errEl.classList.add('show'); return; }
+        const url = URL.createObjectURL(blob);
+        boxDiv._mediaUrl = url;
+        mediaEl.src = url;
+      };
+      if (box.mediaRef) {
+        mediaGet(box.id).then(give).catch(() => give(null));
+      } else if (typeof box.data === 'string' && box.data) {
+        dataUrlToBlob(box.data).then(give).catch(() => give(null));
+      } else {
+        give(null);
+      }
+    }
+
+    function destroyBoxEl(id) {
+      const rec = boxEls.get(id);
+      if (!rec) return;
+      rec.el.querySelectorAll('audio,video').forEach(m => {
+        try { m.pause(); } catch (e) {}
+        m.removeAttribute('src');
+        try { m.load(); } catch (e) {}
+      });
+      if (rec.el._mediaUrl) URL.revokeObjectURL(rec.el._mediaUrl);
+      rec.el.remove();
+      boxEls.delete(id);
+    }
+
+    function createBoxEl(node, box) {
+      const boxDiv = document.createElement('div');
+      boxDiv.className = 'draggable-box';
+      boxDiv.id = `box-el-${box.id}`;
+      boxDiv.dataset.nodeId = node.id;
+      boxDiv.dataset.boxId = box.id;
+
+      boxDiv.innerHTML = `
+        <div class="box-drag-handle">
+          <span>::: (Перетащить)</span>
+          <span class="bh-btns">
+            ${box.type === 'image' ? '<button class="btn-delete-box" data-act="viewImage">⤢</button>' : ''}
+            <button class="btn-delete-box" data-act="removeBox">✕</button>
+          </span>
+        </div>
+      `;
+
+      let resizable = false;
+      let afterInsert = null;
+
+      if (box.type === 'image') {
+        const wrap = document.createElement('div');
+        wrap.className = 'media-card-content';
+        const img = new Image();
+        img.decoding = 'async';
+        img.alt = '';
+        img.onload = () => { if (boxDiv.offsetHeight > 0) boxHeightCache.set(box.id, boxDiv.offsetHeight); };
+        if (box.data) img.src = box.data;
+        wrap.appendChild(img);
+        boxDiv.appendChild(wrap);
+        resizable = true;
+      } else if (box.type === 'audio') {
+        const p = buildAudioPlayer(box);
+        boxDiv.appendChild(p.el);
+        boxDiv.classList.add('with-footer');
+        afterInsert = () => attachMedia(box, boxDiv, p.media, p.errEl);
+        resizable = true;
+      } else if (box.type === 'video') {
+        const p = buildVideoPlayer(box, boxDiv);
+        boxDiv.appendChild(p.el);
+        boxDiv.appendChild(p.errEl);
+        boxDiv.classList.add('with-footer');
+        afterInsert = () => attachMedia(box, boxDiv, p.media, p.errEl);
+        resizable = true;
+      } else {
+        const ta = document.createElement('textarea');
+        ta.className = 'node-text-editor';
+        ta.placeholder = 'Напишите текст...';
+        ta.value = box.text || '';
+        ta.addEventListener('input', () => updateBoxContent(node.id, box.id, ta));
+        ta.addEventListener('focus', () => autoResizeTextarea(ta));
+        boxDiv.appendChild(ta);
+        pendingTA.push(ta);
+        resizable = true;
+      }
+
+      if (resizable) {
+        const rh = document.createElement('div');
+        rh.className = 'resize-handle';
+        boxDiv.appendChild(rh);
+      }
+
+      boxDiv.style.left = `${node.x + box.offsetX}px`;
+      boxDiv.style.top = `${node.y + box.offsetY}px`;
+      boxDiv.style.width = `${box.width || 240}px`;
+      nodesContainer.appendChild(boxDiv);
+      boxEls.set(box.id, { el: boxDiv });
+      if (box.type === 'text' || box.type === 'audio') pendingMeasure.push({ id: box.id, el: boxDiv });
+      if (afterInsert) afterInsert();
+    }
+
+    function positionBox(node, box) {
+      const rec = boxEls.get(box.id);
+      if (!rec) return;
+      rec.el.style.left = `${node.x + box.offsetX}px`;
+      rec.el.style.top = `${node.y + box.offsetY}px`;
+      rec.el.style.width = `${box.width || 240}px`;
+    }
+
+    // Живое перемещение узла: двигаем только его самого, его карточки и его линии
+    function moveNodeLive(id) {
+      const n = nodes[id];
+      if (!n) return;
+      const rec = nodeEls.get(id);
+      if (rec) {
+        rec.el.style.left = `${n.x}px`;
+        rec.el.style.top = `${n.y}px`;
+      }
+      if (n.parentId && nodes[n.parentId]) {
+        setPath('e:' + id, 'node-line', nodeEdgeD(nodes[n.parentId], n), n.color);
+      }
+      if (n.isSelected) {
+        (n.childrenIds || []).forEach(cid => {
+          const c = nodes[cid];
+          if (c) setPath('e:' + cid, 'node-line', nodeEdgeD(n, c), c.color);
+        });
+        (n.boxes || []).forEach(b => {
+          positionBox(n, b);
+          setPath('b:' + b.id, 'box-line', boxEdgeD(n, b));
+        });
+      }
+    }
+
+    function minWidthFor(type) {
+      return type === 'audio' ? 220 : (type === 'video' ? 160 : 120);
+    }
+
+    // ===== ТАЧ =====
+    function finishDrag() {
+      if (!draggingTarget) return;
+      const target = draggingTarget;
+      draggingTarget = null;
+      if (dragMoved) {
+        suppressClickUntil = Date.now() + 350;
+        if (target.type === 'resize' || target.type === 'box') {
+          const rec = boxEls.get(target.boxId);
+          if (rec && target.boxType === 'text' && rec.el.offsetHeight > 0) boxHeightCache.set(target.boxId, rec.el.offsetHeight);
+          if (rec && (target.boxType === 'image' || target.boxType === 'video' || target.boxType === 'audio') && rec.el.offsetHeight > 0) {
+            boxHeightCache.set(target.boxId, rec.el.offsetHeight);
+          }
+        }
+        storageSave(nodes, false);
+      }
+      dragMoved = false;
+      updateCulling();
+    }
+
+    container.addEventListener('touchstart', e => {
+      const touch = e.touches[0];
+      const t = e.target;
+
+      if (e.touches.length === 1) {
+        touchOnControl = !!t.closest('audio,video,input,textarea,select');
+      }
+      if (e.touches.length >= 2 && draggingTarget) finishDrag();
+
+      const targetDot = t.closest('.node-dot');
+      const targetHandle = t.closest('.box-drag-handle');
+      const targetResize = t.closest('.resize-handle');
+      const onButton = !!t.closest('button');
+
+      if (e.touches.length === 1 && targetDot) {
+        const nId = targetDot.dataset.id;
+        if (!nodes[nId]) return;
+        draggingTarget = { type: 'node', nodeId: nId };
+        dragMoved = false;
+        dragOriginX = touch.clientX; dragOriginY = touch.clientY;
+        dragStartX = (touch.clientX / scale) - nodes[nId].x;
+        dragStartY = (touch.clientY / scale) - nodes[nId].y;
+        return;
+      }
+
+      if (e.touches.length === 1 && targetResize) {
+        const boxEl = targetResize.closest('.draggable-box');
+        const nId = boxEl.dataset.nodeId;
+        const bId = boxEl.dataset.boxId;
+        const boxObj = nodes[nId] && nodes[nId].boxes.find(b => b.id === bId);
+        if (!boxObj) return;
+
+        draggingTarget = { type: 'resize', nodeId: nId, boxId: bId, boxType: boxObj.type };
+        dragMoved = false;
+        dragOriginX = touch.clientX; dragOriginY = touch.clientY;
+        dragStartX = touch.clientX / scale;
+        startBoxWidth = boxObj.width || 240;
+        return;
+      }
+
+      if (e.touches.length === 1 && targetHandle && !onButton) {
+        const boxEl = targetHandle.closest('.draggable-box');
+        const nId = boxEl.dataset.nodeId;
+        const bId = boxEl.dataset.boxId;
+        const boxObj = nodes[nId] && nodes[nId].boxes.find(b => b.id === bId);
+        if (!boxObj) return;
+
+        draggingTarget = { type: 'box', nodeId: nId, boxId: bId, boxType: boxObj.type };
+        dragMoved = false;
+        dragOriginX = touch.clientX; dragOriginY = touch.clientY;
+        dragStartX = (touch.clientX / scale) - boxObj.offsetX;
+        dragStartY = (touch.clientY / scale) - boxObj.offsetY;
+        return;
+      }
+
+      if (t.closest('.node') || t.closest('.draggable-box') || t.closest('.top-controls')) return;
+
+      if (e.touches.length === 1) {
+        isDraggingCanvas = true;
+        startPanX = touch.clientX - panX;
+        startPanY = touch.clientY - panY;
+      } else if (e.touches.length === 2) {
+        isDraggingCanvas = false;
+        startScale = scale;
+        startDistance = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        startPanX = panX;
+        startPanY = panY;
+      }
+
+      // Тап по пустому месту закрывает клавиатуру, поиск и панель инструментов
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) ae.blur();
+      if (!document.getElementById('search-panel').classList.contains('hidden')) closeSearch();
+      if (activeToolbarId) setActiveToolbar(null);
+    }, { passive: false });
+
+    container.addEventListener('touchmove', e => {
+      // Жест начался на ползунке перемотки, видео или поле ввода: не блокируем его
+      // (раньше из-за общего preventDefault перемотка аудио не работала)
+      if (touchOnControl && !draggingTarget) return;
+      e.preventDefault();
+
+      if (draggingTarget && e.touches.length === 1) {
+        const touch = e.touches[0];
+        if (!dragMoved) {
+          if (Math.hypot(touch.clientX - dragOriginX, touch.clientY - dragOriginY) < 6) return;
+          dragMoved = true;
+        }
+        const node = nodes[draggingTarget.nodeId];
+        if (!node) return;
+
+        if (draggingTarget.type === 'node') {
+          node.x = (touch.clientX / scale) - dragStartX;
+          node.y = (touch.clientY / scale) - dragStartY;
+          moveNodeLive(node.id);
+        } else if (draggingTarget.type === 'box') {
+          const boxObj = node.boxes.find(b => b.id === draggingTarget.boxId);
+          if (boxObj) {
+            boxObj.offsetX = (touch.clientX / scale) - dragStartX;
+            boxObj.offsetY = (touch.clientY / scale) - dragStartY;
+            positionBox(node, boxObj);
+            setPath('b:' + boxObj.id, 'box-line', boxEdgeD(node, boxObj));
+          }
+        } else if (draggingTarget.type === 'resize') {
+          const boxObj = node.boxes.find(b => b.id === draggingTarget.boxId);
+          if (boxObj) {
+            const currentX = touch.clientX / scale;
+            const deltaX = currentX - dragStartX;
+            boxObj.width = Math.max(minWidthFor(boxObj.type), startBoxWidth + deltaX);
+            positionBox(node, boxObj);
+            const rec = boxEls.get(boxObj.id);
+            const ta = rec && rec.el.querySelector('.node-text-editor');
+            if (ta) autoResizeTextarea(ta);
+          }
+        }
+        return;
+      }
+
+      if (isDraggingCanvas && e.touches.length === 1) {
+        panX = e.touches[0].clientX - startPanX;
+        panY = e.touches[0].clientY - startPanY;
+        applyTransform();
+        return;
+      }
+
+      if (e.touches.length === 2 && startDistance > 0) {
+        const currentDistance = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        
+        const rawZoomFactor = currentDistance / startDistance;
+        const smoothZoomFactor = 1 + (rawZoomFactor - 1) * 0.5;
+        const newScale = Math.min(Math.max(startScale * smoothZoomFactor, 0.25), 2.5);
+        
+        const centerTouchX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const centerTouchY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+
+        panX = centerTouchX - (centerTouchX - startPanX) * (newScale / startScale);
+        panY = centerTouchY - (centerTouchY - startPanY) * (newScale / startScale);
+        scale = newScale;
+
+        applyTransform();
+      }
+    }, { passive: false });
+
+    function onTouchEnd(e) {
+      finishDrag();
+      if (e.touches.length < 2) startDistance = 0;
+      if (e.touches.length === 0) {
+        isDraggingCanvas = false;
+        touchOnControl = false;
+        updateCulling();
+        if (Math.abs(scale - lastRasterScale) > 0.01) refreshRaster();
+      }
+    }
+    container.addEventListener('touchend', onTouchEnd);
+    container.addEventListener('touchcancel', onTouchEnd);
+
+    // ===== КЛИКИ ПО КНОПКАМ (одна точка входа вместо inline-обработчиков) =====
+    container.addEventListener('click', e => {
+      const el = e.target.closest('[data-act]');
+      if (!el) return;
+      const act = el.dataset.act;
+      const nodeEl = el.closest('.node');
+      const boxEl = el.closest('.draggable-box');
+
+      if (nodeEl) {
+        const id = nodeEl.dataset.nodeId;
+        switch (act) {
+          case 'addChild': addChild(id); break;
+          case 'addTextBox': addTextBox(id); break;
+          case 'photo': triggerFile(id, 'image'); break;
+          case 'video': triggerFile(id, 'video'); break;
+          case 'audio': triggerFile(id, 'audio'); break;
+          case 'record': startRecording(id); break;
+          case 'color': cycleColor(id); break;
+          case 'deleteNode': deleteNode(id); break;
+          case 'toggle': toggleSelect(id); break;
+        }
+      } else if (boxEl) {
+        if (act === 'removeBox') removeBox(boxEl.dataset.nodeId, boxEl.dataset.boxId);
+        else if (act === 'viewImage') openViewer(boxEl.dataset.nodeId, boxEl.dataset.boxId);
+      }
+    });
+
+    function autoResizeTextarea(el) {
+      el.style.height = 'auto';
+      el.style.height = (el.scrollHeight) + 'px';
+    }
+
+    function isNodeVisible(node) {
+      if (!node.parentId) return true;
+      let current = node;
+      let guard = 0;
+      while (current.parentId && guard++ < 10000) {
+        const parent = nodes[current.parentId];
+        if (!parent || !parent.isSelected) return false;
+        current = parent;
+      }
+      return true;
+    }
+
+    // Список видимых заметок обходом дерева (быстрее, чем проверять предков у каждой)
+    function computeVisible() {
+      visibleIds = [];
+      const seen = new Set();
+      const walk = (n) => {
+        if (!n || seen.has(n.id)) return;
+        seen.add(n.id);
+        visibleIds.push(n.id);
+        if (n.isSelected) {
+          (n.childrenIds || []).forEach(cid => walk(nodes[cid]));
+        }
+      };
+      Object.values(nodes).forEach(n => { if (!n.parentId) walk(n); });
+    }
+
+    function setActiveToolbar(id) {
+      activeToolbarId = id;
+      renderToolbars();
+    }
+
+    function renderToolbars() {
+      nodeEls.forEach((rec, nid) => {
+        const on = activeToolbarId === nid;
+        rec.toolbar.classList.toggle('active', on);
+        rec.el.classList.toggle('raised', on);
+      });
+    }
+
+    function clearAllElements() {
+      Array.from(boxEls.keys()).forEach(destroyBoxEl);
+      nodesContainer.textContent = '';
+      svgEl.textContent = '';
+      nodeEls.clear();
+      boxEls.clear();
+      edgeEls.clear();
+      pendingTA = [];
+      pendingMeasure = [];
+    }
+
+    // Полная пересборка при изменении структуры. Создаются только элементы возле экрана.
+    function render() {
+      clearAllElements();
+      computeVisible();
+      updateCulling();
+      renderToolbars();
+    }
+
+    function hideSubtree(nid) {
+      if (!nodes[nid]) return;
+      nodes[nid].isSelected = false;
+      nodes[nid].childrenIds.forEach(childId => {
+        hideSubtree(childId);
+      });
+    }
+
+    function toggleSelect(id) {
+      if (Date.now() < suppressClickUntil) return;
+      if (!nodes[id]) return;
+      saveStateForUndo();
+
+      if (nodes[id].isSelected) {
+        hideSubtree(id);
+      } else {
+        nodes[id].isSelected = true;
+      }
+
+      storageSave(nodes, false);
+      render();
+    }
+
+    function collapseAll() {
+      saveStateForUndo();
+      Object.values(nodes).forEach(n => { if (n.parentId) n.isSelected = false; });
+      activeToolbarId = null;
+      storageSave(nodes, false);
+      render();
+    }
+
+    function cycleColor(id) {
+      const n = nodes[id];
+      if (!n) return;
+      saveStateForUndo();
+      const i = NODE_COLORS.indexOf(n.color || null);
+      const next = NODE_COLORS[(i + 1) % NODE_COLORS.length];
+      if (next) n.color = next; else delete n.color;
+      storageSave(nodes, false);
+      render();
+    }
+
+    function updateTitle(id, newTitle) {
+      if (!nodes[id]) return;
+      noteTyping();
+      nodes[id].title = newTitle;
+      queueSave();
+    }
+
+    function updateBoxContent(nodeId, boxId, textarea) {
+      const node = nodes[nodeId];
+      const box = node && node.boxes.find(b => b.id === boxId);
+      if (box) {
+        noteTyping();
+        box.text = textarea.value;
+        autoResizeTextarea(textarea);
+        const rec = boxEls.get(boxId);
+        if (rec && rec.el.offsetHeight > 0) boxHeightCache.set(boxId, rec.el.offsetHeight);
+        queueSave();
+      }
+    }
+
+    function addTextBox(nodeId) {
+      saveStateForUndo();
+      const node = nodes[nodeId];
+      const count = node.boxes.length;
+      const newBox = {
+        id: 'box_' + Date.now(),
+        type: 'text',
+        text: '',
+        offsetX: (count * 40) - 40,
+        offsetY: 60 + (count * 30),
+        width: 240
+      };
+      node.boxes.push(newBox);
+      node.isSelected = true;
+      storageSave(nodes, false);
+      render();
+    }
+
+    function removeBox(nodeId, boxId) {
+      saveStateForUndo();
+      nodes[nodeId].boxes = nodes[nodeId].boxes.filter(b => b.id !== boxId);
+      boxHeightCache.delete(boxId);
+      storageSave(nodes, false);
+      render();
+    }
+
+    function addChild(parentId) {
+      saveStateForUndo();
+      const parent = nodes[parentId];
+      const newId = 'node_' + Date.now();
+      const count = parent.childrenIds.length;
+      const offsetX = (count % 2 === 0 ? 1 : -1) * (Math.floor(count / 2) + 1) * 170;
+      
+      const newX = parent.x + (offsetX === 0 ? 150 : offsetX);
+      const newY = parent.y + 180;
+
+      nodes[newId] = {
+        id: newId, 
+        title: 'Новая заметка', 
+        boxes: [{ id: 'box_' + Date.now(), type: 'text', text: '', offsetX: 0, offsetY: 50, width: 240 }], 
+        parentId: parent.id,
+        childrenIds: [], 
+        x: newX,
+        y: newY, 
+        isSelected: true
+      };
+
+      parent.childrenIds.push(newId);
+      parent.isSelected = true; // иначе новая подзаметка оставалась бы скрытой
+      activeToolbarId = null;
+      storageSave(nodes, false);
+      render();
+    }
+
+    function deleteNode(id) {
+      if (!nodes[id] || !nodes[id].parentId) return;
+      const hasChildren = nodes[id].childrenIds.length > 0;
+      if (hasChildren && !confirm('Удалить заметку вместе со всеми вложенными?')) return;
+      saveStateForUndo();
+      function deleteRecursive(nid) {
+        if(!nodes[nid]) return;
+        nodes[nid].childrenIds.forEach(deleteRecursive);
+        delete nodes[nid];
+      }
+      const parentId = nodes[id].parentId;
+      if (parentId && nodes[parentId]) {
+        nodes[parentId].childrenIds = nodes[parentId].childrenIds.filter(i => i !== id);
+      }
+      deleteRecursive(id);
+      activeToolbarId = null;
+      storageSave(nodes, false);
+      render();
+    }
+
+    // ===== ПОИСК =====
+    const searchPanel = document.getElementById('search-panel');
+    const searchInput = document.getElementById('search-input');
+    const searchResults = document.getElementById('search-results');
+
+    function openSearch() {
+      searchPanel.classList.remove('hidden');
+      searchInput.value = '';
+      searchResults.textContent = '';
+      searchInput.focus();
+    }
+
+    function closeSearch() {
+      searchPanel.classList.add('hidden');
+      searchInput.blur();
+    }
+
+    function makeSnippet(text, q) {
+      const i = text.toLowerCase().indexOf(q);
+      const from = Math.max(0, i - 30);
+      return (from > 0 ? '…' : '') + text.slice(from, from + 90).replace(/\s+/g, ' ') + (from + 90 < text.length ? '…' : '');
+    }
+
+    function renderSearch(raw) {
+      searchResults.textContent = '';
+      const q = raw.trim().toLowerCase();
+      if (!q) return;
+      let count = 0;
+      for (const n of Object.values(nodes)) {
+        let snippet = null;
+        const inTitle = (n.title || '').toLowerCase().includes(q);
+        if (!inTitle) {
+          for (const b of (n.boxes || [])) {
+            if (b.type === 'text' && (b.text || '').toLowerCase().includes(q)) {
+              snippet = makeSnippet(b.text, q);
+              break;
+            }
+            if ((b.type === 'audio' || b.type === 'video') && (b.name || '').toLowerCase().includes(q)) {
+              snippet = (b.type === 'audio' ? '🎙 ' : '🎬 ') + b.name;
+              break;
+            }
+          }
+          if (snippet === null) continue;
+        }
+        const item = document.createElement('div');
+        item.className = 'search-item';
+        const b = document.createElement('b');
+        b.textContent = n.title || '(без названия)';
+        item.appendChild(b);
+        if (snippet) {
+          const s = document.createElement('span');
+          s.textContent = snippet;
+          item.appendChild(s);
+        }
+        item.addEventListener('click', () => { closeSearch(); goToNode(n.id); });
+        searchResults.appendChild(item);
+        if (++count >= 40) break;
+      }
+      if (count === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'search-empty';
+        empty.textContent = 'Ничего не найдено';
+        searchResults.appendChild(empty);
+      }
+    }
+    searchInput.addEventListener('input', () => renderSearch(searchInput.value));
+
+    // Раскрывает путь к заметке и переносит экран на неё
+    function goToNode(id) {
+      const n = nodes[id];
+      if (!n) return;
+      saveStateForUndo();
+      let p = n.parentId, guard = 0;
+      while (p && nodes[p] && guard++ < 10000) {
+        nodes[p].isSelected = true;
+        p = nodes[p].parentId;
+      }
+      storageSave(nodes, false);
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      panX = w / 2 - n.x * scale;
+      panY = h / 2 - (n.y + 40) * scale;
+      activeToolbarId = id;
+      applyTransform();
+      render();
+    }
+
+    // ===== ПРОСМОТР ФОТО НА ВЕСЬ ЭКРАН =====
+    const viewerEl = document.getElementById('viewer');
+    const viewerImg = document.getElementById('viewer-img');
+
+    function openViewer(nodeId, boxId) {
+      const box = nodes[nodeId] && nodes[nodeId].boxes.find(b => b.id === boxId);
+      if (!box || !box.data) return;
+      viewerImg.classList.remove('zoomed');
+      viewerImg.src = box.data;
+      viewerEl.classList.remove('hidden');
+    }
+    function closeViewer() {
+      viewerEl.classList.add('hidden');
+      viewerImg.removeAttribute('src');
+    }
+    viewerImg.addEventListener('click', () => viewerImg.classList.toggle('zoomed'));
+
+    // ===== ФОТО =====
+    function compressImage(file, maxDimension = 1200, quality = 0.7) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onerror = () => resolve(null);
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => resolve(null);
+          img.onload = () => {
+            let width = img.width;
+            let height = img.height;
+            if (width > maxDimension || height > maxDimension) {
+              if (width > height) {
+                height = Math.round((height * maxDimension) / width);
+                width = maxDimension;
+              } else {
+                width = Math.round((width * maxDimension) / height);
+                height = maxDimension;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Добавляет аудио/видео как карточку внутри заметки (файл уходит в хранилище медиа)
+    async function addMediaBox(nodeId, type, blob, name) {
+      const node = nodes[nodeId];
+      if (!node) return false;
+      const id = 'media_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      try {
+        await mediaPut(id, blob);
+      } catch (e) {
+        alert('Не удалось сохранить файл (возможно, нет места): ' + (e && e.message ? e.message : e));
+        return false;
+      }
+      saveStateForUndo();
+      const count = node.boxes.length;
+      node.boxes.push({
+        id, type, mediaRef: true, mime: blob.type || '', name: name || '', size: blob.size,
+        offsetX: (count * 40) - 40,
+        offsetY: 60 + (count * 30),
+        width: 280
+      });
+      node.isSelected = true;
+      activeToolbarId = null;
+      await storageSave(nodes, false);
+      render();
+      return true;
+    }
+
+    // ВЫБОР ФАЙЛОВ: фото -> отдельные подзаметки; аудио и видео -> карточки в заметке
+    function triggerFile(nodeId, type) {
+      currentAttachNodeId = nodeId;
+      const input = document.getElementById('file-input');
+      input.value = '';
+      input.accept = type === 'image' ? 'image/*' : (type === 'video' ? 'video/*' : 'audio/*');
+      
+      // Несколько изображений можно выбрать сразу
+      if (type === 'image') {
+        input.setAttribute('multiple', 'true');
+      } else {
+        input.removeAttribute('multiple');
+      }
+
+      input.onchange = async e => {
+        const files = Array.from(e.target.files);
+        if (!files.length) return;
+
+        const parentNode = nodes[currentAttachNodeId];
+        if (!parentNode) return;
+
+        if (type === 'image') {
+          saveStateForUndo();
+          let failed = 0;
+          for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const resultData = await compressImage(file);
+            if (!resultData) { failed++; continue; }
+            
+            const newId = 'node_' + Date.now() + '_' + i;
+            const count = parentNode.childrenIds.length;
+            const offsetX = (count % 2 === 0 ? 1 : -1) * (Math.floor(count / 2) + 1) * 180;
+            
+            const newX = parentNode.x + (offsetX === 0 ? 180 : offsetX);
+            const newY = parentNode.y + 200;
+
+            const photoTitle = file.name ? file.name.replace(/\.[^/.]+$/, "") : `Фото ${count + 1}`;
+
+            nodes[newId] = {
+              id: newId,
+              title: photoTitle,
+              boxes: [{
+                id: 'media_' + Date.now() + '_' + i,
+                type: 'image',
+                data: resultData,
+                offsetX: 0,
+                offsetY: 50,
+                width: 240
+              }],
+              parentId: parentNode.id,
+              childrenIds: [],
+              x: newX,
+              y: newY,
+              isSelected: true
+            };
+
+            parentNode.childrenIds.push(newId);
+          }
+          parentNode.isSelected = true; // чтобы новые фото сразу были видны
+          if (failed) alert(`Не удалось прочитать файлов: ${failed} (формат не поддерживается браузером).`);
+          activeToolbarId = null;
+          await storageSave(nodes, false);
+          render();
+        } else {
+          const file = files[0];
+          const limitMB = type === 'video' ? MAX_VIDEO_MB : MAX_AUDIO_MB;
+          if (file.size > limitMB * 1024 * 1024) {
+            alert(`Файл слишком большой (больше ${limitMB} МБ). Выберите файл поменьше.`);
+            return;
+          }
+          toast('Сохраняю файл…', 60000);
+          const ok = await addMediaBox(currentAttachNodeId, type, file, file.name || '');
+          hideToast();
+          if (ok) toast('Готово');
+        }
+      };
+      
+      input.click();
+    }
+
+    // ===== ЗАПИСЬ ГОЛОСА =====
+    let recState = null;
+    const recBar = document.getElementById('rec-bar');
+    const recTimeEl = document.getElementById('rec-time');
+
+    async function startRecording(nodeId) {
+      if (recState) { toast('Запись уже идёт'); return; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+        alert('Этот браузер не поддерживает запись звука.');
+        return;
+      }
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (e) {
+        alert('Нет доступа к микрофону. Разрешите его в настройках сайта.');
+        return;
+      }
+      const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      const mime = types.find(t => window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+      let mr;
+      try {
+        mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      } catch (e) {
+        stream.getTracks().forEach(t => t.stop());
+        alert('Не удалось начать запись: ' + e.message);
+        return;
+      }
+
+      const st = { mr, chunks: [], nodeId, start: Date.now(), cancelled: false, mime: mr.mimeType || mime || 'audio/webm', timer: null };
+      mr.ondataavailable = ev => { if (ev.data && ev.data.size) st.chunks.push(ev.data); };
+      mr.onstop = async () => {
+        clearInterval(st.timer);
+        recBar.classList.add('hidden');
+        stream.getTracks().forEach(t => t.stop());
+        recState = null;
+        if (st.cancelled || !st.chunks.length) return;
+        const blob = new Blob(st.chunks, { type: st.mime });
+        const name = 'Запись ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        await addMediaBox(st.nodeId, 'audio', blob, name);
+      };
+
+      recState = st;
+      mr.start(1000);
+      recTimeEl.textContent = '0:00';
+      recBar.classList.remove('hidden');
+      st.timer = setInterval(() => { recTimeEl.textContent = fmtTime((Date.now() - st.start) / 1000); }, 500);
+    }
+
+    function stopRecording(cancel) {
+      if (!recState) return;
+      recState.cancelled = !!cancel;
+      try { recState.mr.stop(); } catch (e) {}
+    }
+
+    // ===== УСТАНОВКА КАК ПРИЛОЖЕНИЕ (PWA) =====
+    let deferredInstallPrompt = null;
+    const installBtn = document.getElementById('install-btn');
+
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      installBtn.classList.remove('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      installBtn.classList.add('hidden');
+    });
+
+    async function installApp() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      try { await deferredInstallPrompt.userChoice; } catch (e) {}
+      deferredInstallPrompt = null;
+      installBtn.classList.add('hidden');
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW не зарегистрирован:', err));
+      });
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
