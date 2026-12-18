@@ -1675,13 +1675,13 @@
 
     function deleteNode(id) {
       if (!nodes[id] || !nodes[id].parentId) return;
-      const hasChildren = nodes[id].childrenIds.length > 0;
-      if (hasChildren && !confirm('Удалить заметку вместе со всеми вложенными?')) return;
       saveStateForUndo();
+      let removed = 0;
       function deleteRecursive(nid) {
         if(!nodes[nid]) return;
         nodes[nid].childrenIds.forEach(deleteRecursive);
         delete nodes[nid];
+        removed++;
       }
       const parentId = nodes[id].parentId;
       if (parentId && nodes[parentId]) {
@@ -1691,6 +1691,7 @@
       activeToolbarId = null;
       storageSave(nodes, false);
       render();
+      toast(removed > 1 ? `Удалено заметок: ${removed}. Вернуть: ↩ Назад` : 'Удалено. Вернуть: ↩ Назад', 4000);
     }
 
     // ===== ПОИСК =====
