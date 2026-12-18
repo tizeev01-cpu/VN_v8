@@ -42,9 +42,8 @@
       will-change: transform;
     }
 
-    svg { position: absolute; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-    path.node-line { fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; }
-    path.box-line { fill: none; stroke: rgba(255, 255, 255, 0.25); stroke-width: 1.5; stroke-dasharray: 4 4; }
+    /* Линии рисуются на canvas размером с экран и перерисовываются каждый кадр */
+    #line-canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
 
     /* Главный узел */
     .node {
@@ -264,8 +263,8 @@
   </div>
 
   <div id="canvas-container">
+    <canvas id="line-canvas"></canvas>
     <div id="world">
-      <svg id="svg-lines"></svg>
       <div id="nodes-container"></div>
     </div>
   </div>
@@ -315,7 +314,10 @@
     const world = document.getElementById('world');
     const container = document.getElementById('canvas-container');
     const nodesContainer = document.getElementById('nodes-container');
-    const svgEl = document.getElementById('svg-lines');
+    const lineCanvas = document.getElementById('line-canvas');
+    const lctx = lineCanvas.getContext('2d');
+    let lineDpr = 1;
+    let drawPending = false;
 
     const NODE_COLORS = [null, '#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc', '#f783ac'];
     const MAX_AUDIO_MB = 50, MAX_VIDEO_MB = 80;
@@ -324,7 +326,6 @@
     let visibleIds = [];            // id заметок, у которых раскрыты все родители
     const nodeEls = new Map();      // id заметки -> { el, toolbar }
     const boxEls = new Map();       // id карточки -> { el }
-    const edgeEls = new Map();      // ключ линии -> <path>
     const boxHeightCache = new Map();
     let pendingTA = [];
     let pendingMeasure = [];
@@ -841,6 +842,7 @@
         requestAnimationFrame(() => {
           world.style.transform = `translate3d(${panX}px, ${panY}px, 0px) scale(${scale})`;
           isTransformPending = false;
+          drawLines();
           if (performance.now() - lastCull > 120) updateCulling();
         });
       }
@@ -887,53 +889,85 @@
       return !!m && !m.paused;
     }
 
-    function nodeEdgeD(p, n) {
+    function traceEdge(ctx, p, n) {
       const sx = p.x, sy = p.y + 16, ex = n.x, ey = n.y + 16;
       const dy = (ey - sy) / 2;
-      return `M ${sx} ${sy} C ${sx} ${sy + dy}, ${ex} ${ey - dy}, ${ex} ${ey}`;
-    }
-    function boxEdgeD(n, box) {
-      return `M ${n.x} ${n.y + 16} L ${n.x + box.offsetX} ${n.y + box.offsetY}`;
-    }
-    function setPath(key, cls, d, color) {
-      let p = edgeEls.get(key);
-      if (!p) {
-        p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        p.setAttribute('class', cls);
-        if (color) { p.style.stroke = color; p.style.strokeOpacity = '0.75'; }
-        svgEl.appendChild(p);
-        edgeEls.set(key, p);
-      }
-      p.setAttribute('d', d);
+      ctx.moveTo(sx, sy);
+      ctx.bezierCurveTo(sx, sy + dy, ex, ey - dy, ex, ey);
     }
 
-    function syncEdges(v) {
-      const wanted = new Set();
+    function resizeLineCanvas() {
+      lineDpr = window.devicePixelRatio || 1;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      lineCanvas.width = Math.max(1, Math.round(w * lineDpr));
+      lineCanvas.height = Math.max(1, Math.round(h * lineDpr));
+      lineCanvas.style.width = w + 'px';
+      lineCanvas.style.height = h + 'px';
+      drawLines();
+    }
+
+    // Все линии заново рисуются из данных при каждом движении — они не могут «потеряться»
+    function drawLines() {
+      const ctx = lctx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, lineCanvas.width, lineCanvas.height);
+      if (!visibleIds.length) return;
+      const k = lineDpr * scale;
+      ctx.setTransform(k, 0, 0, k, lineDpr * panX, lineDpr * panY);
+      const v = viewRect(60);
+      ctx.lineCap = 'round';
+
+      // 1) линии между заметками
+      ctx.lineWidth = 2;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath();
+      const colored = [];
       for (const id of visibleIds) {
         const n = nodes[id];
-        if (!n) continue;
-        if (n.parentId && nodes[n.parentId]) {
-          const p = nodes[n.parentId];
-          if (inRect(v, Math.min(p.x, n.x), Math.min(p.y, n.y), Math.max(p.x, n.x), Math.max(p.y, n.y) + 32)) {
-            const k = 'e:' + id;
-            wanted.add(k);
-            if (!edgeEls.has(k)) setPath(k, 'node-line', nodeEdgeD(p, n), n.color);
-          }
+        if (!n || !n.parentId) continue;
+        const p = nodes[n.parentId];
+        if (!p) continue;
+        if (!inRect(v, Math.min(p.x, n.x), Math.min(p.y, n.y), Math.max(p.x, n.x), Math.max(p.y, n.y) + 32)) continue;
+        if (n.color) { colored.push([p, n]); continue; }
+        traceEdge(ctx, p, n);
+      }
+      ctx.stroke();
+      if (colored.length) {
+        ctx.globalAlpha = 0.75;
+        for (const [p, n] of colored) {
+          ctx.beginPath();
+          ctx.strokeStyle = n.color;
+          traceEdge(ctx, p, n);
+          ctx.stroke();
         }
-        if (n.isSelected && n.boxes) {
-          for (const box of n.boxes) {
-            const bx = n.x + box.offsetX, by = n.y + box.offsetY;
-            if (inRect(v, Math.min(n.x, bx), Math.min(n.y + 16, by), Math.max(n.x, bx), Math.max(n.y + 16, by))) {
-              const k = 'b:' + box.id;
-              wanted.add(k);
-              if (!edgeEls.has(k)) setPath(k, 'box-line', boxEdgeD(n, box));
-            }
-          }
+        ctx.globalAlpha = 1;
+      }
+
+      // 2) пунктир от заметки к её карточкам
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.beginPath();
+      for (const id of visibleIds) {
+        const n = nodes[id];
+        if (!n || !n.isSelected || !n.boxes) continue;
+        for (const box of n.boxes) {
+          const bx = n.x + box.offsetX, by = n.y + box.offsetY;
+          if (!inRect(v, Math.min(n.x, bx), Math.min(n.y + 16, by), Math.max(n.x, bx), Math.max(n.y + 16, by))) continue;
+          ctx.moveTo(n.x, n.y + 16);
+          ctx.lineTo(bx, by);
         }
       }
-      edgeEls.forEach((p, k) => {
-        if (!wanted.has(k)) { p.remove(); edgeEls.delete(k); }
-      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function scheduleDraw() {
+      if (drawPending) return;
+      drawPending = true;
+      requestAnimationFrame(() => { drawPending = false; drawLines(); });
     }
 
     // Создаёт элементы для того, что рядом с экраном, и удаляет то, что далеко
@@ -967,7 +1001,7 @@
         }
       }
 
-      syncEdges(make);
+      drawLines();
       flushLayoutTasks();
     }
 
@@ -1265,19 +1299,8 @@
         rec.el.style.left = `${n.x}px`;
         rec.el.style.top = `${n.y}px`;
       }
-      if (n.parentId && nodes[n.parentId]) {
-        setPath('e:' + id, 'node-line', nodeEdgeD(nodes[n.parentId], n), n.color);
-      }
-      if (n.isSelected) {
-        (n.childrenIds || []).forEach(cid => {
-          const c = nodes[cid];
-          if (c) setPath('e:' + cid, 'node-line', nodeEdgeD(n, c), c.color);
-        });
-        (n.boxes || []).forEach(b => {
-          positionBox(n, b);
-          setPath('b:' + b.id, 'box-line', boxEdgeD(n, b));
-        });
-      }
+      (n.boxes || []).forEach(b => positionBox(n, b));
+      scheduleDraw();
     }
 
     function minWidthFor(type) {
@@ -1408,7 +1431,7 @@
             boxObj.offsetX = (touch.clientX / scale) - dragStartX;
             boxObj.offsetY = (touch.clientY / scale) - dragStartY;
             positionBox(node, boxObj);
-            setPath('b:' + boxObj.id, 'box-line', boxEdgeD(node, boxObj));
+            scheduleDraw();
           }
         } else if (draggingTarget.type === 'resize') {
           const boxObj = node.boxes.find(b => b.id === draggingTarget.boxId);
@@ -1541,10 +1564,8 @@
     function clearAllElements() {
       Array.from(boxEls.keys()).forEach(destroyBoxEl);
       nodesContainer.textContent = '';
-      svgEl.textContent = '';
       nodeEls.clear();
       boxEls.clear();
-      edgeEls.clear();
       pendingTA = [];
       pendingMeasure = [];
     }
@@ -2020,6 +2041,10 @@
         navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW не зарегистрирован:', err));
       });
     }
+
+    resizeLineCanvas();
+    window.addEventListener('resize', resizeLineCanvas);
+    if (window.ResizeObserver) new ResizeObserver(resizeLineCanvas).observe(container);
 
     window.onload = init;
   </script>
