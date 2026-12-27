@@ -240,7 +240,7 @@
     }
 
     /* Панель выбора цвета */
-    #color-panel {
+    #color-panel, #worlds-panel, #weather-panel {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 250;
       background: #1a1a1a; border-top: 1px solid #444; border-radius: 16px 16px 0 0;
       padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
@@ -277,6 +277,48 @@
     }
     .cp-sticky { font-size: 13px; display: flex; align-items: center; gap: 8px; color: #ddd; }
     .cp-sticky input { width: 20px; height: 20px; accent-color: #fff; }
+    #world-btn { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+    .w-list { display: flex; flex-direction: column; gap: 6px; max-height: 45vh; overflow-y: auto; }
+    .w-row { display: flex; align-items: center; gap: 6px; background: #262626; border-radius: 10px; padding: 8px 8px 8px 12px; border: 1px solid transparent; }
+    .w-row.active { border-color: #fff; }
+    .w-main { flex: 1; min-width: 0; }
+    .w-name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .w-sub { font-size: 11px; color: #888; margin-top: 2px; }
+    .w-btn { background: #333; border: none; color: #fff; border-radius: 8px; width: 36px; height: 36px; font-size: 15px; flex: 0 0 auto; font-family: inherit; }
+    .w-btn:active { background: #555; }
+    .w-btn.armed { background: #8a1f1f; }
+    .w-edit, #world-new-name, #wx-city-input {
+      width: 100%; min-width: 0; background: #0a0a0a; color: #fff; border: 1px solid #666; border-radius: 8px;
+      padding: 7px 10px; font-size: 14px; font-family: inherit; outline: none;
+      user-select: text; -webkit-user-select: text;
+    }
+    #world-new-name { flex: 1; }
+    .date-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .node-chips { margin-top: 4px; max-width: 200px; justify-content: center; }
+    .date-chip {
+      background: #1d2a40; color: #cfe3ff; border: 1px solid #3d5a8a; border-radius: 12px;
+      padding: 3px 9px; font-size: 11px; font-family: inherit; white-space: nowrap;
+    }
+    .date-chip:active { background: #2d4166; }
+    .wx-place { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: #ccc; }
+    .wx-place span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wx-msg { padding: 14px 4px; font-size: 14px; color: #ccc; line-height: 1.4; }
+    .wx-note { font-size: 12px; color: #9fb7d9; background: #1d2a40; border-radius: 8px; padding: 8px 10px; line-height: 1.35; }
+    .wx-main { display: flex; align-items: center; gap: 14px; background: #262626; border-radius: 14px; padding: 12px 14px; }
+    .wx-emoji { font-size: 46px; line-height: 1; }
+    .wx-temp { font-size: 30px; font-weight: 700; }
+    .wx-desc { font-size: 13px; color: #bbb; margin-top: 2px; }
+    .wx-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .wx-fact { background: #262626; border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #aaa; }
+    .wx-fact b { display: block; font-size: 15px; color: #fff; margin-top: 2px; font-weight: 600; }
+    .wx-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .wx-strip::-webkit-scrollbar { display: none; }
+    .wx-h { flex: 0 0 54px; background: #262626; border-radius: 10px; padding: 6px 0; text-align: center; font-size: 12px; border: 1px solid transparent; }
+    .wx-h.sel { border-color: #4dabf7; background: #1d2a40; }
+    .wx-h .e { font-size: 20px; margin: 2px 0; }
+    .wx-h .t { font-weight: 600; font-size: 14px; }
+    .wx-h .p { color: #7fb8ff; font-size: 11px; min-height: 13px; }
+    .wx-h .h { color: #999; }
     #toast {
       position: fixed; left: 50%; transform: translateX(-50%);
       bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 400;
@@ -288,6 +330,7 @@
 <body>
 
   <div class="top-controls">
+    <button class="control-btn" id="world-btn" onclick="openWorlds()">📓 <span id="world-name">Основной</span> ▾</button>
     <button class="control-btn" onclick="undo()">↩ Назад</button>
     <button class="control-btn" onclick="redo()">↪ Вперёд</button>
     <button class="control-btn" id="sticky-btn" onclick="toggleSticky()"><span class="sticky-dot" id="sticky-dot"></span><span id="sticky-label">Цвет новых: выкл</span></button>
@@ -299,12 +342,38 @@
     <button class="control-btn hidden" id="install-btn" onclick="installApp()">📲 Установить</button>
   </div>
 
+  <div id="worlds-panel" class="hidden">
+    <div class="cp-head"><b>Миры (отдельные блокноты)</b><button class="control-btn" onclick="closeWorlds()">✕</button></div>
+    <div class="w-list" id="worlds-list"></div>
+    <div class="cp-row">
+      <input id="world-new-name" placeholder="Название нового мира" maxlength="40" autocomplete="off">
+      <button class="control-btn" onclick="createWorld()">➕ Создать</button>
+    </div>
+    <button class="control-btn" onclick="importBackup('new')">📤 Новый мир из бэкапа</button>
+    <div class="cp-label">Нажмите на мир, чтобы открыть. ✎ — переименовать, 📥 — бэкап этого мира, 📤 — восстановить в него из файла.</div>
+  </div>
+
   <div id="search-panel" class="hidden">
     <div class="search-row">
       <input id="search-input" type="search" placeholder="Поиск по заметкам…" autocomplete="off">
       <button class="control-btn" onclick="closeSearch()">✕</button>
     </div>
     <div id="search-results"></div>
+  </div>
+
+  <div id="weather-panel" class="hidden">
+    <div class="cp-head"><b id="wx-title">Погода</b><button class="control-btn" onclick="closeWeather()">✕</button></div>
+    <div class="wx-place"><span id="wx-place">📍 …</span><button class="control-btn" onclick="wxToggleCity()">Сменить место</button></div>
+    <div id="wx-city" class="hidden">
+      <div class="cp-row">
+        <input id="wx-city-input" placeholder="Город" autocomplete="off">
+        <button class="control-btn" onclick="wxSearchCity()">Найти</button>
+      </div>
+      <div class="w-list" id="wx-city-results"></div>
+      <button class="control-btn" onclick="wxUseGps()">📍 Использовать моё местоположение</button>
+    </div>
+    <div id="wx-body" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="cp-label">Данные: Open-Meteo.com (CC BY 4.0), названия мест: OpenStreetMap</div>
   </div>
 
   <div id="color-panel" class="hidden">
@@ -424,6 +493,13 @@
     let savingDisabled = false;
     let lastSaveAlert = 0;
 
+    // Миры: основной мир по-прежнему лежит под ключом current_nodes (старые данные не трогаются),
+    // остальные — под ключами world_nodes:<id>. Список миров — под ключом worlds_meta.
+    const META_KEY = 'worlds_meta';
+    let meta = null;
+    let activeWorldId = 'main';
+    function worldKey(id) { return id === 'main' ? 'current_nodes' : 'world_nodes:' + id; }
+
     function initDB() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open(DB_NAME, 2);
@@ -449,12 +525,12 @@
       return dbPromise;
     }
 
-    async function dbSave(data) {
+    async function dbSave(data, key = worldKey(activeWorldId)) {
       try {
         const db = await getDB();
         return await new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_NAME, 'readwrite');
-          tx.objectStore(STORE_NAME).put(data, 'current_nodes');
+          tx.objectStore(STORE_NAME).put(data, key);
           tx.oncomplete = () => resolve(true);
           tx.onerror = () => reject(tx.error);
           tx.onabort = () => reject(tx.error);
@@ -471,11 +547,11 @@
     }
 
     // Ошибка чтения НЕ скрывается: иначе пустое состояние перезаписало бы ваши данные
-    async function dbLoad() {
+    async function dbLoad(key = worldKey(activeWorldId)) {
       const db = await getDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).get('current_nodes');
+        const req = tx.objectStore(STORE_NAME).get(key);
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => reject(req.error);
       });
@@ -506,6 +582,12 @@
     async function mediaGC() {
       const ref = new Set();
       Object.values(nodes).forEach(n => n.boxes.forEach(b => { if (b.mediaRef) ref.add(b.id); }));
+      // файлы других миров тоже считаются нужными (если хоть один не прочитался — чистка отменяется)
+      for (const w of meta.worlds) {
+        if (w.id === activeWorldId) continue;
+        const data = await dbLoad(worldKey(w.id));
+        if (data) Object.values(data).forEach(n => (n.boxes || []).forEach(b => { if (b && b.mediaRef && typeof b.id === 'string') ref.add(b.id); }));
+      }
       const db = await getDB();
       return new Promise((resolve) => {
         const tx = db.transaction(MEDIA_STORE, 'readwrite');
@@ -550,7 +632,8 @@
       clearTimeout(saveTimer);
       if (!dirty || savingDisabled) return Promise.resolve(false);
       dirty = false;
-      savingChain = savingChain.then(() => dbSave(nodes));
+      const data = nodes, key = worldKey(activeWorldId);
+      savingChain = savingChain.then(() => dbSave(data, key));
       return savingChain;
     }
 
@@ -687,26 +770,38 @@
       }
     }
 
-    async function exportBackup() {
+    function safeFileName(name) {
+      return (name || 'world').replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'world';
+    }
+
+    // Бэкап одного мира (по умолчанию — открытого сейчас)
+    async function exportWorldBackup(id) {
       try {
-        if (!nodes || Object.keys(nodes).length === 0) {
+        let data;
+        if (id === activeWorldId) {
+          data = nodes;
+        } else {
+          const raw = await dbLoad(worldKey(id));
+          data = raw ? normalizeNodes(raw) : null;
+        }
+        if (!data || Object.keys(data).length === 0) {
           alert('Нет данных для выгрузки!');
           return;
         }
         toast('Готовлю бэкап…', 120000);
 
         const parts = ['\uFEFF{\n'];
-        const ids = Object.keys(nodes);
+        const ids = Object.keys(data);
         for (let i = 0; i < ids.length; i++) {
           parts.push(JSON.stringify(ids[i]) + ': ');
-          await nodeToParts(nodes[ids[i]], parts);
+          await nodeToParts(data[ids[i]], parts);
           parts.push(i < ids.length - 1 ? ',\n' : '\n');
         }
         parts.push('}');
 
         const blob = new Blob(parts, { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);
-        const fileName = `visual_notes_backup_${Date.now()}.json`;
+        const fileName = `visual_notes_${safeFileName(worldName(id))}_${new Date().toISOString().slice(0, 10)}.json`;
 
         const link = document.createElement('a');
         link.href = url;
@@ -718,14 +813,21 @@
           document.body.removeChild(link);
           URL.revokeObjectURL(url);
         }, 5000);
-        toast('Бэкап готов');
+        toast('Бэкап мира «' + worldName(id) + '» готов');
       } catch (e) {
         hideToast();
         alert('Ошибка при выгрузке файла: ' + e.message);
       }
     }
 
-    function importBackup() {
+    function exportBackup() {
+      return exportWorldBackup(activeWorldId);
+    }
+
+    // target: null — в открытый мир; id мира — в него; 'new' — создать новый мир из файла
+    let importTarget = null;
+    function importBackup(target) {
+      importTarget = (typeof target === 'string') ? target : null;
       const input = document.getElementById('backup-input');
       input.value = '';
       input.click();
@@ -734,6 +836,8 @@
     function handleImportFile(event) {
       const file = event.target.files[0];
       if (!file) return;
+      const target = importTarget;
+      importTarget = null;
 
       const reader = new FileReader();
       
@@ -759,6 +863,28 @@
             }
             toast('Загружаю данные…', 60000);
             await migrateInlineMedia(normalized);
+
+            if (target === 'new') {
+              let name = file.name.replace(/\.[^.]+$/, '').replace(/^visual_notes_/, '').replace(/(_\d{4}-\d{2}-\d{2}|_backup_\d+|_\d{10,})$/, '').replace(/_/g, ' ').trim();
+              name = (name || 'Импорт').slice(0, 40);
+              const id = newWorldId();
+              if (!(await dbSave(normalized, worldKey(id)))) { hideToast(); return; }
+              meta.worlds.push({ id, name, count: Object.keys(normalized).length });
+              await saveMeta();
+              await switchWorld(id);
+              toast('Создан мир «' + name + '»', 3500);
+              return;
+            }
+            if (target && target !== activeWorldId && meta.worlds.some(w => w.id === target)) {
+              if (!(await dbSave(normalized, worldKey(target)))) { hideToast(); return; }
+              const tw = meta.worlds.find(w => w.id === target);
+              tw.count = Object.keys(normalized).length;
+              await saveMeta();
+              renderWorldsList();
+              toast('Мир «' + tw.name + '» восстановлен из файла', 3500);
+              return;
+            }
+
             saveStateForUndo();
             nodes = normalized;
             savingDisabled = false;
@@ -767,7 +893,7 @@
             centerCanvas();
             render();
             hideToast();
-            alert('Данные из файла успешно восстановлены!');
+            toast('Данные из файла успешно восстановлены!', 3500);
           } else {
             alert('Ошибка: неверная структура файла бэкапа.');
           }
@@ -839,9 +965,13 @@
       let saved = null;
       let loadedOk = false;
       try {
+        meta = await loadMeta();
+        activeWorldId = meta.activeId;
         saved = await dbLoad();
         loadedOk = true;
+        if (meta._new) { delete meta._new; await saveMeta(); }
       } catch (e) {
+        if (!meta) meta = { worlds: [{ id: 'main', name: 'Основной' }], activeId: 'main' };
         console.error('Load error:', e);
         // Не сохраняем ничего, пока не удалось прочитать старые данные — иначе можно их затереть
         savingDisabled = true;
@@ -866,6 +996,7 @@
 
       if (!nodes || Object.keys(nodes).length === 0) {
         nodes = defaultNodes();
+        if (activeWorldId !== 'main') nodes.root.title = worldName(activeWorldId);
         if (!savingDisabled) await storageSave(nodes, false);
       }
 
@@ -882,6 +1013,7 @@
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       } catch (e) {}
 
+      renderWorldButton();
       centerCanvas();
       render();
     }
@@ -1113,11 +1245,13 @@
         </div>
 
         <input class="node-title-input" />
+        <div class="date-chips node-chips hidden"></div>
       `;
 
       div.querySelector('.node-dot').dataset.id = node.id;
       const input = div.querySelector('.node-title-input');
       input.value = node.title;
+      renderDateChips(div.querySelector('.node-chips'), node.title);
       input.addEventListener('focus', () => setActiveToolbar(node.id));
       input.addEventListener('input', () => updateTitle(node.id, input.value));
 
@@ -1328,6 +1462,10 @@
         ta.addEventListener('input', () => updateBoxContent(node.id, box.id, ta));
         ta.addEventListener('focus', () => autoResizeTextarea(ta));
         boxDiv.appendChild(ta);
+        const chips = document.createElement('div');
+        chips.className = 'date-chips hidden';
+        renderDateChips(chips, ta.value);
+        boxDiv.appendChild(chips);
         pendingTA.push(ta);
         resizable = true;
       }
@@ -1469,6 +1607,8 @@
       if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) ae.blur();
       if (!document.getElementById('search-panel').classList.contains('hidden')) closeSearch();
       if (cpNodeId) closeColorPanel();
+      closeWorlds();
+      closeWeather();
       if (activeToolbarId) setActiveToolbar(null);
     }, { passive: false });
 
@@ -1575,10 +1715,12 @@
           case 'color': openColorPanel(id); break;
           case 'deleteNode': deleteNode(id); break;
           case 'toggle': toggleSelect(id); break;
+          case 'weather': openWeatherFromEl(el); break;
         }
       } else if (boxEl) {
         if (act === 'removeBox') removeBox(boxEl.dataset.nodeId, boxEl.dataset.boxId);
         else if (act === 'viewImage') openViewer(boxEl.dataset.nodeId, boxEl.dataset.boxId);
+        else if (act === 'weather') openWeatherFromEl(el);
       }
     });
 
@@ -1673,6 +1815,738 @@
       activeToolbarId = null;
       storageSave(nodes, false);
       render();
+    }
+
+    // ===== ПОГОДА ПО ДАТЕ: Open-Meteo (прогноз и архив) + OpenStreetMap (названия мест) =====
+    const WX_CODES = {
+      0: ['☀️', 'Ясно'], 1: ['🌤', 'Преимущественно ясно'], 2: ['⛅', 'Переменная облачность'], 3: ['☁️', 'Пасмурно'],
+      45: ['🌫', 'Туман'], 48: ['🌫', 'Туман с изморозью'],
+      51: ['🌦', 'Слабая морось'], 53: ['🌦', 'Морось'], 55: ['🌧', 'Сильная морось'], 56: ['🌧', 'Ледяная морось'], 57: ['🌧', 'Ледяная морось'],
+      61: ['🌧', 'Слабый дождь'], 63: ['🌧', 'Дождь'], 65: ['🌧', 'Сильный дождь'], 66: ['🌧', 'Ледяной дождь'], 67: ['🌧', 'Ледяной дождь'],
+      71: ['🌨', 'Слабый снег'], 73: ['🌨', 'Снег'], 75: ['❄️', 'Сильный снег'], 77: ['🌨', 'Снежные зёрна'],
+      80: ['🌦', 'Слабый ливень'], 81: ['🌧', 'Ливень'], 82: ['⛈', 'Сильный ливень'], 85: ['🌨', 'Снегопад'], 86: ['❄️', 'Сильный снегопад'],
+      95: ['⛈', 'Гроза'], 96: ['⛈', 'Гроза с градом'], 99: ['⛈', 'Сильная гроза с градом']
+    };
+    function wxInfo(code) { return WX_CODES[code] || ['🌡', 'Нет данных']; }
+
+    // Что считается датой в тексте: 28.12, 28.12.2026, 2026-12-28, сегодня / завтра / послезавтра
+    // (после даты можно указать время: «28.12 в 12:00» или «завтра 12:00-14:00»)
+    const DATE_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.])(\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})|\d{2}\.\d{2}|сегодня|завтра|послезавтра)(?![\p{L}\p{N}])(?:[ \t,]*(?:в |с )?(\d{1,2}:\d{2})(?:[ \t]*[-–—][ \t]*(\d{1,2}:\d{2}))?)?`, 'giu');
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function isoLocal(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+    function dayDiff(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const now = new Date();
+      return Math.round((new Date(y, m - 1, d) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    }
+    function validTime(t) {
+      if (!t) return null;
+      const m = t.match(/^(\d{1,2}):(\d{2})$/);
+      if (!m || +m[1] > 23 || +m[2] > 59) return null;
+      return pad2(+m[1]) + ':' + m[2];
+    }
+    function mkIso(y, m, d) {
+      const dt = new Date(y, m - 1, d);
+      return (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) ? isoLocal(dt) : null;
+    }
+    function resolveDateToken(tok) {
+      const t = tok.toLowerCase();
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (t === 'сегодня') return isoLocal(today);
+      if (t === 'завтра') return isoLocal(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+      if (t === 'послезавтра') return isoLocal(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 2));
+      let m;
+      if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return mkIso(+m[1], +m[2], +m[3]);
+      if ((m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/))) {
+        let y = +m[3]; if (y < 100) y += 2000;
+        return mkIso(y, +m[2], +m[1]);
+      }
+      if ((m = t.match(/^(\d{2})\.(\d{2})$/))) {
+        let y = today.getFullYear();
+        let iso = mkIso(y, +m[2], +m[1]);
+        // дата без года, уже давно прошедшая в этом году, — это, скорее всего, следующий год
+        if (iso && dayDiff(iso) < -30) iso = mkIso(y + 1, +m[2], +m[1]);
+        return iso;
+      }
+      return null;
+    }
+
+    function findDates(text) {
+      const out = [], seen = new Set();
+      if (!text) return out;
+      DATE_RE.lastIndex = 0;
+      let m;
+      while ((m = DATE_RE.exec(text)) && out.length < 4) {
+        const iso = resolveDateToken(m[1]);
+        if (!iso) continue;
+        const t1 = validTime(m[2]);
+        const t2 = t1 ? validTime(m[3]) : null;
+        const key = iso + '|' + (t1 || '') + '|' + (t2 || '');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ iso, t1, t2, word: /^[а-яё]/i.test(m[1]) ? m[1].toLowerCase() : null });
+      }
+      return out;
+    }
+
+    function dateChipLabel(d) {
+      const [y, m, dd] = d.iso.split('-').map(Number);
+      let s = new Date(y, m - 1, dd).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+      if (d.word) s = d.word + ' · ' + s;
+      if (d.t1) s += ' ' + d.t1 + (d.t2 ? '–' + d.t2 : '');
+      return s;
+    }
+
+    // Под текстом с датой появляется кнопка «🌤 28 дек 12:00»
+    function renderDateChips(el, text) {
+      if (!el) return;
+      const list = findDates(text);
+      el.textContent = '';
+      list.forEach(d => {
+        const b = document.createElement('button');
+        b.className = 'date-chip';
+        b.dataset.act = 'weather';
+        b.dataset.d = d.iso;
+        if (d.t1) b.dataset.t1 = d.t1;
+        if (d.t2) b.dataset.t2 = d.t2;
+        const label = dateChipLabel(d);
+        b.dataset.label = label;
+        b.textContent = '🌤 ' + label;
+        el.appendChild(b);
+      });
+      el.classList.toggle('hidden', list.length === 0);
+    }
+
+    // --- место ---
+    const LOC_KEY = 'vn_loc_v1';
+    const wxCache = new Map();
+    let wxState = null;
+    let wxToken = 0;
+
+    function wxSavedLoc() {
+      try { return JSON.parse(localStorage.getItem(LOC_KEY) || 'null'); } catch (e) { return null; }
+    }
+    function wxSaveLoc(loc) {
+      try { localStorage.setItem(LOC_KEY, JSON.stringify(loc)); } catch (e) {}
+    }
+
+    async function fetchJson(url, ms = 12000) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), ms);
+      try {
+        const r = await fetch(url, { signal: ctl.signal });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return await r.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function wxReverse(lat, lon) {
+      const j = await fetchJson('https://nominatim.openstreetmap.org/reverse?' + new URLSearchParams({
+        format: 'jsonv2', lat, lon, zoom: 10, 'accept-language': 'ru'
+      }), 6000);
+      const a = j.address || {};
+      return a.city || a.town || a.village || a.municipality || a.county || a.state || null;
+    }
+
+    // «Рядом» — по GPS телефона. GPS-место обновляется раз в полчаса, выбранный вручную город не меняется
+    async function wxGetLocation(forceGps) {
+      const saved = wxSavedLoc();
+      if (saved && !forceGps && (saved.source === 'city' || Date.now() - saved.ts < 30 * 60 * 1000)) return saved;
+      try {
+        if (!navigator.geolocation) throw new Error('no geolocation');
+        const pos = await new Promise((res, rej) =>
+          navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 }));
+        const loc = { lat: +pos.coords.latitude.toFixed(3), lon: +pos.coords.longitude.toFixed(3), source: 'gps', ts: Date.now(), name: null };
+        if (saved && saved.source === 'gps' && Math.abs(saved.lat - loc.lat) < 0.05 && Math.abs(saved.lon - loc.lon) < 0.05) loc.name = saved.name;
+        wxSaveLoc(loc);
+        if (!loc.name && navigator.onLine !== false) {
+          wxReverse(loc.lat, loc.lon).then(n => {
+            if (n) { loc.name = n; wxSaveLoc(loc); const pl = document.getElementById('wx-place'); if (pl && wxState) pl.textContent = '📍 ' + n; }
+          }).catch(() => {});
+        }
+        return loc;
+      } catch (e) {
+        if (saved) return saved;
+        throw e;
+      }
+    }
+
+    // --- данные ---
+    const WX_HOURLY_F = 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m';
+    const WX_HOURLY_A = 'temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m';
+    const WX_DAILY = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset';
+
+    function wxParams(loc, extra) {
+      return new URLSearchParams(Object.assign({ latitude: loc.lat, longitude: loc.lon, timezone: 'auto', wind_speed_unit: 'ms' }, extra));
+    }
+
+    async function wxArchive(loc, iso) {
+      const base = 'https://archive-api.open-meteo.com/v1/archive?';
+      try {
+        return await fetchJson(base + wxParams(loc, { hourly: WX_HOURLY_A, daily: WX_DAILY, start_date: iso, end_date: iso }));
+      } catch (e) {
+        // запасной вариант с меньшим набором данных
+        return await fetchJson(base + wxParams(loc, { hourly: 'temperature_2m,precipitation,weather_code', daily: 'weather_code,temperature_2m_max,temperature_2m_min', start_date: iso, end_date: iso }));
+      }
+    }
+
+    function prevYearISO(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      let dt = new Date(y - 1, m - 1, d);
+      if (dt.getMonth() !== m - 1) dt = new Date(y - 1, m, 0); // 29 февраля -> 28 февраля
+      return isoLocal(dt);
+    }
+
+    function wxNormalize(json, iso) {
+      const h = json.hourly || {};
+      const rows = [];
+      (h.time || []).forEach((t, i) => {
+        if (typeof t === 'string' && t.startsWith(iso)) {
+          rows.push({
+            hour: +t.slice(11, 13),
+            temp: h.temperature_2m ? h.temperature_2m[i] : null,
+            feels: h.apparent_temperature ? h.apparent_temperature[i] : null,
+            pop: h.precipitation_probability ? h.precipitation_probability[i] : null,
+            precip: h.precipitation ? h.precipitation[i] : null,
+            code: h.weather_code ? h.weather_code[i] : null,
+            wind: h.wind_speed_10m ? h.wind_speed_10m[i] : null
+          });
+        }
+      });
+      const d = json.daily || {};
+      const di = (d.time || []).indexOf(iso);
+      const day = di >= 0 ? {
+        code: d.weather_code ? d.weather_code[di] : null,
+        tmax: d.temperature_2m_max ? d.temperature_2m_max[di] : null,
+        tmin: d.temperature_2m_min ? d.temperature_2m_min[di] : null,
+        precip: d.precipitation_sum ? d.precipitation_sum[di] : null,
+        sunrise: d.sunrise ? d.sunrise[di] : null,
+        sunset: d.sunset ? d.sunset[di] : null
+      } : null;
+      return { rows, day };
+    }
+
+    async function wxFetchDay(loc, iso) {
+      const key = loc.lat + ',' + loc.lon + ',' + iso;
+      const c = wxCache.get(key);
+      if (c && Date.now() - c.ts < 15 * 60 * 1000) return c.val;
+      const diff = dayDiff(iso);
+      let val;
+      if (diff > 16) {
+        // прогноза так далеко нет: показываем, какая погода была в этот день год назад
+        const prev = prevYearISO(iso);
+        val = Object.assign(wxNormalize(await wxArchive(loc, prev), prev), { kind: 'far', usedIso: prev });
+      } else if (diff < -92) {
+        val = Object.assign(wxNormalize(await wxArchive(loc, iso), iso), { kind: 'past', usedIso: iso });
+      } else {
+        const extra = { hourly: WX_HOURLY_F, daily: WX_DAILY };
+        if (diff < 0) { extra.past_days = -diff; extra.forecast_days = 1; } else { extra.forecast_days = diff + 1; }
+        const json = await fetchJson('https://api.open-meteo.com/v1/forecast?' + wxParams(loc, extra));
+        val = Object.assign(wxNormalize(json, iso), { kind: diff < 0 ? 'past' : 'forecast', usedIso: iso });
+      }
+      wxCache.set(key, { ts: Date.now(), val });
+      return val;
+    }
+
+    // --- окно погоды ---
+    function openWeatherFromEl(el) {
+      openWeather(el.dataset.d, el.dataset.t1 || null, el.dataset.t2 || null, el.dataset.label || el.dataset.d);
+    }
+
+    function openWeather(iso, t1, t2, label) {
+      closeColorPanel(); closeSearch(); closeWorlds();
+      wxState = { iso, t1, t2, label };
+      document.getElementById('wx-title').textContent = '🌤 ' + label;
+      document.getElementById('wx-city').classList.add('hidden');
+      document.getElementById('weather-panel').classList.remove('hidden');
+      wxLoad();
+    }
+    function closeWeather() {
+      const p = document.getElementById('weather-panel');
+      if (p) p.classList.add('hidden');
+      wxState = null;
+      wxToken++;
+    }
+
+    function wxMsg(text, retry) {
+      const box = document.createElement('div');
+      box.className = 'wx-msg';
+      box.textContent = text;
+      if (retry) {
+        const b = document.createElement('button');
+        b.className = 'control-btn';
+        b.style.marginTop = '8px';
+        b.textContent = '↻ Повторить';
+        b.addEventListener('click', wxLoad);
+        box.appendChild(document.createElement('br'));
+        box.appendChild(b);
+      }
+      return box;
+    }
+
+    async function wxLoad() {
+      if (!wxState) return;
+      const st = wxState;
+      const token = ++wxToken;
+      const body = document.getElementById('wx-body');
+      body.textContent = '';
+      if (navigator.onLine === false) {
+        document.getElementById('wx-place').textContent = '📍 —';
+        body.appendChild(wxMsg('Нет интернета — погоду показать не могу. Когда сеть появится, нажмите «Повторить».', true));
+        return;
+      }
+      body.appendChild(wxMsg('Загружаю погоду…'));
+      let loc;
+      try {
+        loc = await wxGetLocation(false);
+      } catch (e) {
+        if (token !== wxToken) return;
+        document.getElementById('wx-place').textContent = '📍 место не определено';
+        body.textContent = '';
+        body.appendChild(wxMsg('Не удалось определить местоположение (разрешите доступ к геолокации в настройках сайта). Можно выбрать город вручную.'));
+        document.getElementById('wx-city').classList.remove('hidden');
+        return;
+      }
+      if (token !== wxToken) return;
+      document.getElementById('wx-place').textContent = '📍 ' + (loc.name || (loc.lat + ', ' + loc.lon));
+      try {
+        const val = await wxFetchDay(loc, st.iso);
+        if (token !== wxToken) return;
+        wxRender(val, st);
+      } catch (e) {
+        if (token !== wxToken) return;
+        console.warn('Weather error:', e);
+        body.textContent = '';
+        body.appendChild(wxMsg('Не удалось получить погоду (' + (e && e.message ? e.message : 'ошибка сети') + ').', true));
+      }
+    }
+
+    const isNum = v => typeof v === 'number' && isFinite(v);
+    const fmtT = v => isNum(v) ? (Math.round(v) > 0 ? '+' : '') + Math.round(v) + '°' : '—';
+
+    function wxFact(label, value) {
+      const f = document.createElement('div');
+      f.className = 'wx-fact';
+      f.appendChild(document.createTextNode(label));
+      const b = document.createElement('b');
+      b.textContent = value;
+      f.appendChild(b);
+      return f;
+    }
+
+    function wxRender(val, st) {
+      const body = document.getElementById('wx-body');
+      body.textContent = '';
+      const rows = val.rows, day = val.day;
+      if (!rows.length && !day) { body.appendChild(wxMsg('Для этой даты данных нет.')); return; }
+
+      if (val.kind === 'far') {
+        const [y, m, d] = val.usedIso.split('-');
+        const n = document.createElement('div');
+        n.className = 'wx-note';
+        n.textContent = 'Прогноз доступен на 16 дней вперёд. Для такой даты показываю, какая погода была в этот день год назад (' + d + '.' + m + '.' + y + ') — это просто ориентир.';
+        body.appendChild(n);
+      } else if (val.kind === 'past') {
+        const n = document.createElement('div');
+        n.className = 'wx-note';
+        n.textContent = 'Эта дата уже прошла — показана фактическая погода.';
+        body.appendChild(n);
+      }
+
+      // выбранные часы
+      let h1 = null, h2 = null;
+      if (st.t1) {
+        h1 = +st.t1.slice(0, 2);
+        h2 = st.t2 ? +st.t2.slice(0, 2) : h1;
+        if (h2 < h1) h2 = 23;
+      }
+      const sel = h1 === null ? [] : rows.filter(r => r.hour >= h1 && r.hour <= h2);
+
+      // главная карточка
+      let code = null, tempTxt = '—', facts = [];
+      if (sel.length) {
+        const temps = sel.map(r => r.temp).filter(isNum);
+        const feels = sel.map(r => r.feels).filter(isNum);
+        const pops = sel.map(r => r.pop).filter(isNum);
+        const precs = sel.map(r => r.precip).filter(isNum);
+        const winds = sel.map(r => r.wind).filter(isNum);
+        const codes = sel.map(r => r.code).filter(isNum);
+        code = codes.length ? Math.max.apply(null, codes) : null;
+        if (temps.length) {
+          const mn = Math.min.apply(null, temps), mx = Math.max.apply(null, temps);
+          tempTxt = Math.round(mn) === Math.round(mx) ? fmtT(mn) : fmtT(mn) + '…' + fmtT(mx);
+        }
+        if (feels.length) facts.push(['Ощущается', fmtT(feels.reduce((a, b) => a + b, 0) / feels.length)]);
+        if (pops.length) facts.push(['Вероятность осадков', Math.round(Math.max.apply(null, pops)) + '%']);
+        if (precs.length) facts.push(['Осадки', (Math.round(precs.reduce((a, b) => a + b, 0) * 10) / 10) + ' мм']);
+        if (winds.length) facts.push(['Ветер', Math.round(Math.max.apply(null, winds)) + ' м/с']);
+      } else if (day) {
+        code = day.code;
+        tempTxt = isNum(day.tmin) || isNum(day.tmax) ? fmtT(day.tmin) + '…' + fmtT(day.tmax) : '—';
+        if (isNum(day.precip)) facts.push(['Осадки за день', (Math.round(day.precip * 10) / 10) + ' мм']);
+        const pops = rows.map(r => r.pop).filter(isNum);
+        if (pops.length) facts.push(['Макс. вероятность осадков', Math.round(Math.max.apply(null, pops)) + '%']);
+        const winds = rows.map(r => r.wind).filter(isNum);
+        if (winds.length) facts.push(['Ветер до', Math.round(Math.max.apply(null, winds)) + ' м/с']);
+      } else {
+        const codes = rows.map(r => r.code).filter(isNum);
+        code = codes.length ? Math.max.apply(null, codes) : null;
+        const temps = rows.map(r => r.temp).filter(isNum);
+        if (temps.length) tempTxt = fmtT(Math.min.apply(null, temps)) + '…' + fmtT(Math.max.apply(null, temps));
+      }
+      const info = wxInfo(code);
+      const main = document.createElement('div');
+      main.className = 'wx-main';
+      const em = document.createElement('div');
+      em.className = 'wx-emoji';
+      em.textContent = info[0];
+      const tx = document.createElement('div');
+      const tt = document.createElement('div');
+      tt.className = 'wx-temp';
+      tt.textContent = tempTxt;
+      const ds = document.createElement('div');
+      ds.className = 'wx-desc';
+      const when = st.t1 ? (st.t2 ? st.t1 + '–' + st.t2 : 'в ' + st.t1) : 'в течение дня';
+      ds.textContent = info[1] + ' · ' + when;
+      tx.appendChild(tt);
+      tx.appendChild(ds);
+      main.appendChild(em);
+      main.appendChild(tx);
+      body.appendChild(main);
+
+      // подсказка про зонт
+      const popMax = Math.max.apply(null, (sel.length ? sel : rows).map(r => isNum(r.pop) ? r.pop : 0).concat([0]));
+      const precSum = (sel.length ? sel : rows).map(r => isNum(r.precip) ? r.precip : 0).reduce((a, b) => a + b, 0);
+      if (val.kind !== 'past' && val.kind !== 'far' && (popMax >= 50 || precSum >= 1)) {
+        const n = document.createElement('div');
+        n.className = 'wx-note';
+        n.textContent = '☔ Скорее всего будут осадки — стоит взять зонт или дождевик.';
+        body.appendChild(n);
+      }
+
+      if (facts.length) {
+        const g = document.createElement('div');
+        g.className = 'wx-facts';
+        facts.forEach(f => g.appendChild(wxFact(f[0], f[1])));
+        body.appendChild(g);
+      }
+
+      // по часам
+      if (rows.length) {
+        const strip = document.createElement('div');
+        strip.className = 'wx-strip';
+        let firstSel = null;
+        rows.forEach(r => {
+          const c = document.createElement('div');
+          const isSel = h1 !== null && r.hour >= h1 && r.hour <= h2;
+          c.className = 'wx-h' + (isSel ? ' sel' : '');
+          const hh = document.createElement('div'); hh.className = 'h'; hh.textContent = pad2(r.hour) + ':00';
+          const ee = document.createElement('div'); ee.className = 'e'; ee.textContent = wxInfo(r.code)[0];
+          const tt2 = document.createElement('div'); tt2.className = 't'; tt2.textContent = fmtT(r.temp);
+          const pp = document.createElement('div'); pp.className = 'p';
+          pp.textContent = isNum(r.pop) ? Math.round(r.pop) + '%' : (isNum(r.precip) && r.precip > 0 ? r.precip + ' мм' : '');
+          c.appendChild(hh); c.appendChild(ee); c.appendChild(tt2); c.appendChild(pp);
+          strip.appendChild(c);
+          if (isSel && !firstSel) firstSel = c;
+        });
+        body.appendChild(strip);
+        setTimeout(() => { strip.scrollLeft = Math.max(0, (firstSel ? firstSel.offsetLeft : 0) - 60); }, 0);
+      }
+
+      if (day && (day.sunrise || day.sunset)) {
+        const t = s => (typeof s === 'string' && s.length >= 16) ? s.slice(11, 16) : '—';
+        const g = document.createElement('div');
+        g.className = 'wx-facts';
+        g.appendChild(wxFact('Восход', t(day.sunrise)));
+        g.appendChild(wxFact('Закат', t(day.sunset)));
+        body.appendChild(g);
+      }
+    }
+
+    // --- смена места ---
+    function wxToggleCity() {
+      document.getElementById('wx-city').classList.toggle('hidden');
+      const inp = document.getElementById('wx-city-input');
+      if (!document.getElementById('wx-city').classList.contains('hidden')) inp.focus();
+    }
+
+    async function wxSearchCity() {
+      const q = document.getElementById('wx-city-input').value.trim();
+      const list = document.getElementById('wx-city-results');
+      list.textContent = '';
+      if (q.length < 2) return;
+      if (navigator.onLine === false) { list.appendChild(wxMsg('Нет интернета.')); return; }
+      try {
+        const j = await fetchJson('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: 6, language: 'ru', format: 'json' }));
+        const res = j.results || [];
+        if (!res.length) { list.appendChild(wxMsg('Ничего не найдено.')); return; }
+        res.forEach(r => {
+          const row = document.createElement('div');
+          row.className = 'w-row';
+          const main = document.createElement('div');
+          main.className = 'w-main';
+          const nm = document.createElement('div');
+          nm.className = 'w-name';
+          nm.textContent = r.name;
+          const sub = document.createElement('div');
+          sub.className = 'w-sub';
+          sub.textContent = [r.admin1, r.country].filter(Boolean).join(', ');
+          main.appendChild(nm); main.appendChild(sub);
+          row.appendChild(main);
+          row.addEventListener('click', () => {
+            wxSaveLoc({ lat: +(+r.latitude).toFixed(3), lon: +(+r.longitude).toFixed(3), name: r.name, source: 'city', ts: Date.now() });
+            document.getElementById('wx-city').classList.add('hidden');
+            list.textContent = '';
+            wxLoad();
+          });
+          list.appendChild(row);
+        });
+      } catch (e) {
+        list.appendChild(wxMsg('Не удалось выполнить поиск.'));
+      }
+    }
+    document.getElementById('wx-city-input').addEventListener('keydown', e => { if (e.key === 'Enter') wxSearchCity(); });
+
+    async function wxUseGps() {
+      try {
+        await wxGetLocation(true);
+        document.getElementById('wx-city').classList.add('hidden');
+        wxLoad();
+      } catch (e) {
+        const list = document.getElementById('wx-city-results');
+        list.textContent = '';
+        list.appendChild(wxMsg('Нет доступа к геолокации. Разрешите её в настройках сайта или найдите город вручную.'));
+      }
+    }
+
+    // ===== МИРЫ (отдельные блокноты). В памяти и на экране — только открытый мир =====
+    async function loadMeta() {
+      let m = await dbLoad(META_KEY);
+      if (!m || !Array.isArray(m.worlds) || !m.worlds.length) {
+        m = { worlds: [{ id: 'main', name: 'Основной' }], activeId: 'main', _new: true };
+      }
+      m.worlds = m.worlds.filter(w => w && typeof w.id === 'string' && /^[\w-]+$/.test(w.id)).map(w => ({
+        id: w.id, name: (typeof w.name === 'string' && w.name.trim()) ? w.name.slice(0, 40) : 'Мир',
+        count: Number.isFinite(w.count) ? w.count : undefined, view: w.view
+      }));
+      if (!m.worlds.length) m.worlds = [{ id: 'main', name: 'Основной' }];
+      if (!m.worlds.some(w => w.id === m.activeId)) m.activeId = m.worlds[0].id;
+      return m;
+    }
+
+    function saveMeta() {
+      if (savingDisabled || !meta) return Promise.resolve(false);
+      const copy = JSON.parse(JSON.stringify({ worlds: meta.worlds, activeId: meta.activeId }));
+      savingChain = savingChain.then(() => dbSave(copy, META_KEY));
+      return savingChain;
+    }
+
+    function curWorld() { return meta.worlds.find(w => w.id === activeWorldId); }
+    function worldName(id) { const w = meta && meta.worlds.find(x => x.id === id); return w ? w.name : 'Мир'; }
+    function newWorldId() { return 'w_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+    function renderWorldButton() {
+      document.getElementById('world-name').textContent = meta && curWorld() ? curWorld().name : 'Основной';
+    }
+    function worldCount(w) {
+      return w.id === activeWorldId ? Object.keys(nodes).length : w.count;
+    }
+
+    let renamingWorldId = null, armedDeleteId = null, armedTimer = null;
+
+    function openWorlds() {
+      if (!meta) return;
+      closeColorPanel();
+      closeSearch();
+      closeWeather();
+      renamingWorldId = null;
+      armedDeleteId = null;
+      renderWorldsList();
+      document.getElementById('worlds-panel').classList.remove('hidden');
+    }
+    function closeWorlds() {
+      document.getElementById('worlds-panel').classList.add('hidden');
+      renamingWorldId = null;
+      armedDeleteId = null;
+    }
+
+    function renderWorldsList() {
+      const list = document.getElementById('worlds-list');
+      if (!list) return;
+      list.textContent = '';
+      meta.worlds.forEach(w => {
+        const row = document.createElement('div');
+        row.className = 'w-row' + (w.id === activeWorldId ? ' active' : '');
+
+        const main = document.createElement('div');
+        main.className = 'w-main';
+        if (renamingWorldId === w.id) {
+          const inp = document.createElement('input');
+          inp.className = 'w-edit';
+          inp.maxLength = 40;
+          inp.value = w.name;
+          inp.addEventListener('keydown', e => { if (e.key === 'Enter') renameWorld(w.id, inp.value); });
+          main.appendChild(inp);
+          setTimeout(() => { inp.focus(); inp.select(); }, 0);
+        } else {
+          const nm = document.createElement('div');
+          nm.className = 'w-name';
+          nm.textContent = (w.id === activeWorldId ? '● ' : '') + w.name;
+          const sub = document.createElement('div');
+          sub.className = 'w-sub';
+          const c = worldCount(w);
+          sub.textContent = c === undefined ? 'нажмите, чтобы открыть' : 'заметок: ' + c;
+          main.appendChild(nm);
+          main.appendChild(sub);
+          main.addEventListener('click', () => switchWorld(w.id));
+        }
+        row.appendChild(main);
+
+        const btn = (label, fn, cls) => {
+          const b = document.createElement('button');
+          b.className = 'w-btn' + (cls ? ' ' + cls : '');
+          b.textContent = label;
+          b.addEventListener('click', e => { e.stopPropagation(); fn(); });
+          row.appendChild(b);
+          return b;
+        };
+        if (renamingWorldId === w.id) {
+          const inp = main.querySelector('input');
+          btn('✓', () => renameWorld(w.id, inp.value));
+        } else {
+          btn('✎', () => { renamingWorldId = w.id; renderWorldsList(); });
+          btn('📥', () => exportWorldBackup(w.id));
+          btn('📤', () => importBackup(w.id));
+          if (meta.worlds.length > 1) {
+            btn(armedDeleteId === w.id ? '❓' : '🗑', () => onDeleteWorldTap(w.id), armedDeleteId === w.id ? 'armed' : '');
+          }
+        }
+        list.appendChild(row);
+      });
+    }
+
+    async function renameWorld(id, name) {
+      const w = meta.worlds.find(x => x.id === id);
+      name = (name || '').trim().slice(0, 40);
+      renamingWorldId = null;
+      if (w && name) { w.name = name; await saveMeta(); renderWorldButton(); }
+      renderWorldsList();
+    }
+
+    function onDeleteWorldTap(id) {
+      if (armedDeleteId !== id) {
+        armedDeleteId = id;
+        clearTimeout(armedTimer);
+        armedTimer = setTimeout(() => { armedDeleteId = null; renderWorldsList(); }, 4000);
+        toast('Нажмите 🗑 ещё раз, чтобы удалить мир «' + worldName(id) + '» навсегда', 4000);
+        renderWorldsList();
+        return;
+      }
+      clearTimeout(armedTimer);
+      armedDeleteId = null;
+      deleteWorld(id);
+    }
+
+    async function deleteWorld(id) {
+      if (meta.worlds.length < 2) return;
+      const name = worldName(id);
+      try {
+        if (id === activeWorldId) {
+          const other = meta.worlds.find(w => w.id !== id);
+          const ok = await switchWorld(other.id, true);
+          if (!ok) return;
+        }
+        await dbDeleteKey(worldKey(id));
+        meta.worlds = meta.worlds.filter(w => w.id !== id);
+        await saveMeta();
+        renderWorldsList();
+        toast('Мир «' + name + '» удалён', 3000);
+      } catch (e) {
+        alert('Не удалось удалить мир: ' + (e && e.message ? e.message : e));
+      }
+    }
+
+    async function dbDeleteKey(key) {
+      const db = await getDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    }
+
+    async function createWorld() {
+      if (savingDisabled) { alert('Сохранение отключено — перезагрузите страницу.'); return; }
+      const inp = document.getElementById('world-new-name');
+      const name = (inp.value || '').trim().slice(0, 40) || ('Мир ' + (meta.worlds.length + 1));
+      const id = newWorldId();
+      const data = defaultNodes();
+      data.root.title = name;
+      if (!(await dbSave(data, worldKey(id)))) return;
+      meta.worlds.push({ id, name, count: 1 });
+      await saveMeta();
+      inp.value = '';
+      await switchWorld(id);
+      toast('Создан мир «' + name + '»', 2500);
+    }
+
+    // Переключение: сохраняем открытый мир, выгружаем его из памяти, загружаем выбранный
+    async function switchWorld(id, silent) {
+      if (id === activeWorldId) { closeWorlds(); return true; }
+      if (savingDisabled) { alert('Сохранение отключено — перезагрузите страницу.'); return false; }
+      if (recState) { toast('Сначала остановите запись'); return false; }
+      try {
+        await flushSave();
+        await savingChain;
+
+        let data = await dbLoad(worldKey(id));
+        let next = (data && Object.keys(data).length) ? normalizeNodes(data) : null;
+        if (!next) { next = defaultNodes(); next.root.title = worldName(id); }
+        await migrateInlineMedia(next);
+
+        const cur = curWorld();
+        if (cur) {
+          cur.count = Object.keys(nodes).length;
+          cur.view = { panX, panY, scale };
+        }
+        nodes = next;
+        activeWorldId = id;
+        meta.activeId = id;
+        historyStack = [];
+        redoStack = [];
+        typingSnap = false;
+        activeToolbarId = null;
+        boxHeightCache.clear();
+        closeColorPanel();
+        closeSearch();
+        closeViewer();
+        const w = curWorld();
+        w.count = Object.keys(nodes).length;
+        await saveMeta();
+        renderWorldButton();
+
+        if (w.view && Number.isFinite(w.view.scale) && Number.isFinite(w.view.panX) && Number.isFinite(w.view.panY)) {
+          scale = w.view.scale; panX = w.view.panX; panY = w.view.panY;
+          applyTransform();
+          render();
+          refreshRaster();
+        } else {
+          centerCanvas();
+          render();
+        }
+        closeWorlds();
+        if (!silent) toast('Открыт мир «' + w.name + '»', 2000);
+        return true;
+      } catch (e) {
+        console.error(e);
+        alert('Не удалось открыть мир: ' + (e && e.message ? e.message : e));
+        return false;
+      }
     }
 
     // ===== ЦВЕТА: палитра, RGB, «цвет новых заметок» =====
@@ -1811,6 +2685,7 @@
     function openColorPanel(id) {
       const n = nodes[id];
       if (!n) return;
+      closeWeather();
       cpNodeId = id;
       cpSnapped = false;
       renderPanelSwatches();
@@ -1865,6 +2740,8 @@
       if (!nodes[id]) return;
       noteTyping();
       nodes[id].title = newTitle;
+      const trec = nodeEls.get(id);
+      if (trec) renderDateChips(trec.el.querySelector('.node-chips'), newTitle);
       queueSave();
     }
 
@@ -1875,6 +2752,8 @@
         noteTyping();
         box.text = textarea.value;
         autoResizeTextarea(textarea);
+        const chipsEl = textarea.parentNode && textarea.parentNode.querySelector('.date-chips');
+        if (chipsEl) renderDateChips(chipsEl, textarea.value);
         const rec = boxEls.get(boxId);
         if (rec && rec.el.offsetHeight > 0) boxHeightCache.set(boxId, rec.el.offsetHeight);
         queueSave();
@@ -1964,6 +2843,7 @@
     const searchResults = document.getElementById('search-results');
 
     function openSearch() {
+      closeWeather();
       searchPanel.classList.remove('hidden');
       searchInput.value = '';
       searchResults.textContent = '';
