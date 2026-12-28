@@ -240,7 +240,7 @@
     }
 
     /* Панель выбора цвета */
-    #color-panel, #worlds-panel, #weather-panel {
+    #color-panel, #worlds-panel, #weather-panel, #remind-panel {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 250;
       background: #1a1a1a; border-top: 1px solid #444; border-radius: 16px 16px 0 0;
       padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
@@ -300,6 +300,15 @@
       padding: 3px 9px; font-size: 11px; font-family: inherit; white-space: nowrap;
     }
     .date-chip:active { background: #2d4166; }
+    .date-chip.rem { background: #3a2a12; border-color: #8a6a2a; color: #ffe0a8; }
+    .date-chip.rem:active { background: #5a421c; }
+    .rem-btn {
+      width: 100%; text-align: left; background: #262626; color: #fff; border: 1px solid #444;
+      border-radius: 12px; padding: 12px 14px; font-size: 14px; font-family: inherit;
+    }
+    .rem-btn:active { background: #3a3a3a; }
+    .rem-btn.primary { border-color: #ffd43b; }
+    .rem-btn small { display: block; color: #999; font-size: 11px; margin-top: 3px; }
     .wx-place { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: #ccc; }
     .wx-place span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .wx-msg { padding: 14px 4px; font-size: 14px; color: #ccc; line-height: 1.4; }
@@ -359,6 +368,14 @@
       <button class="control-btn" onclick="closeSearch()">✕</button>
     </div>
     <div id="search-results"></div>
+  </div>
+
+  <div id="remind-panel" class="hidden">
+    <div class="cp-head"><b id="rem-title">Напоминание</b><button class="control-btn" onclick="closeRemind()">✕</button></div>
+    <div class="wx-msg" id="rem-info" style="padding:0"></div>
+    <div id="rem-warn" class="wx-note hidden"></div>
+    <div id="rem-actions" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="cp-label">Если кнопка ничего не делает — ваше приложение-обёртка не пропускает такие ссылки; попробуйте другую кнопку.</div>
   </div>
 
   <div id="weather-panel" class="hidden">
@@ -1716,11 +1733,13 @@
           case 'deleteNode': deleteNode(id); break;
           case 'toggle': toggleSelect(id); break;
           case 'weather': openWeatherFromEl(el); break;
+          case 'remind': openRemind(el); break;
         }
       } else if (boxEl) {
         if (act === 'removeBox') removeBox(boxEl.dataset.nodeId, boxEl.dataset.boxId);
         else if (act === 'viewImage') openViewer(boxEl.dataset.nodeId, boxEl.dataset.boxId);
         else if (act === 'weather') openWeatherFromEl(el);
+        else if (act === 'remind') openRemind(el);
       }
     });
 
@@ -1916,7 +1935,20 @@
         b.textContent = '🌤 ' + label;
         el.appendChild(b);
       });
-      el.classList.toggle('hidden', list.length === 0);
+      const rems = findReminders(text);
+      rems.forEach(r => {
+        const b = document.createElement('button');
+        b.className = 'date-chip rem';
+        b.dataset.act = 'remind';
+        b.dataset.k = r.kind;
+        b.dataset.s = r.start;
+        b.dataset.e = r.end;
+        b.dataset.title = r.title;
+        b.dataset.given = r.dateGiven ? '1' : '';
+        b.textContent = remChipLabel(r);
+        el.appendChild(b);
+      });
+      el.classList.toggle('hidden', list.length + rems.length === 0);
     }
 
     // --- место ---
@@ -2058,7 +2090,7 @@
     }
 
     function openWeather(iso, t1, t2, label) {
-      closeColorPanel(); closeSearch(); closeWorlds();
+      closeColorPanel(); closeSearch(); closeWorlds(); closeRemind();
       wxState = { iso, t1, t2, label };
       document.getElementById('wx-title').textContent = '🌤 ' + label;
       document.getElementById('wx-city').classList.add('hidden');
@@ -2066,6 +2098,7 @@
       wxLoad();
     }
     function closeWeather() {
+      closeRemind();
       const p = document.getElementById('weather-panel');
       if (p) p.classList.add('hidden');
       wxState = null;
@@ -2321,6 +2354,190 @@
         list.textContent = '';
         list.appendChild(wxMsg('Нет доступа к геолокации. Разрешите её в настройках сайта или найдите город вручную.'));
       }
+    }
+
+    // ===== НАПОМИНАНИЯ: /12:00-14:00 встреча/ — будильник, |11:00 зайти в игру| — напоминание =====
+    // Сайт сам не может поставить будильник, поэтому приложение просит об этом Android через intent-ссылки
+    // (часы или календарь телефона) либо отдаёт файл .ics. Работает, если приложение-обёртка пропускает такие ссылки.
+    const DATE_TOK = String.raw`\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})|\d{2}\.\d{2}|сегодня|завтра|послезавтра`;
+    const REM_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.:/])([/|])[ \t]*(?:(${DATE_TOK})[ \t,;]*(?:в |с )?)?(\d{1,2}:\d{2})(?:[ \t]*[-–—][ \t]*(\d{1,2}:\d{2}))?[ \t,;:.]*([^/|\n]*?)[ \t]*\1(?![\p{L}\p{N}])`, 'giu');
+    const PRE_DATE_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.])(${DATE_TOK})[ \t,;]*$`, 'iu');
+
+    function findReminders(text) {
+      const out = [];
+      if (!text) return out;
+      REM_RE.lastIndex = 0;
+      let m;
+      while ((m = REM_RE.exec(text)) && out.length < 4) {
+        const kind = m[1] === '/' ? 'alarm' : 'remind';
+        let tok = m[2];
+        if (!tok) {
+          const pre = PRE_DATE_RE.exec(text.slice(Math.max(0, m.index - 30), m.index));
+          if (pre) tok = pre[1];
+        }
+        const t1 = validTime(m[3]);
+        if (!t1) continue;
+        const t2 = validTime(m[4]);
+        let iso = null;
+        if (tok) { iso = resolveDateToken(tok); if (!iso) continue; }
+        const [h, mi] = t1.split(':').map(Number);
+        let start;
+        if (iso) {
+          const [y, mo, d] = iso.split('-').map(Number);
+          start = new Date(y, mo - 1, d, h, mi, 0, 0);
+        } else {
+          // без даты — ближайшее такое время (сегодня, если оно ещё не прошло, иначе завтра)
+          const now = new Date();
+          start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, mi, 0, 0);
+          if (start.getTime() <= now.getTime()) start.setDate(start.getDate() + 1);
+        }
+        let end = null;
+        if (t2) {
+          const [h2, m2] = t2.split(':').map(Number);
+          end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), h2, m2, 0, 0);
+          if (end <= start) end.setDate(end.getDate() + 1);
+        }
+        out.push({
+          kind, t1, t2, dateGiven: !!iso,
+          title: (m[5] || '').trim() || (kind === 'alarm' ? 'Будильник' : 'Напоминание'),
+          start: start.getTime(),
+          end: (end || new Date(start.getTime() + 3600000)).getTime()
+        });
+      }
+      return out;
+    }
+
+    function remChipLabel(r) {
+      let s = r.kind === 'alarm' ? '⏰ ' : '🔔 ';
+      if (r.dateGiven) s += new Date(r.start).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') + ' ';
+      s += r.t1 + (r.t2 ? '–' + r.t2 : '');
+      const t = r.title.length > 22 ? r.title.slice(0, 21) + '…' : r.title;
+      return s + ' ' + t;
+    }
+
+    let remState = null;
+
+    function intentUrl(action, extras, type) {
+      let s = 'intent:#Intent;action=' + action + ';';
+      if (type) s += 'type=' + type + ';';
+      extras.forEach(e => { s += e[0] + '=' + encodeURIComponent(String(e[1])) + ';'; });
+      // если ссылку не поймёт сам Chrome, он вернётся на эту страницу, а не на страницу ошибки
+      s += 'S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end';
+      return s;
+    }
+
+    function launchUrl(url) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 800);
+    }
+
+    function icsStamp(ms) {
+      const d = new Date(ms);
+      return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + pad2(d.getMinutes()) + '00';
+    }
+    function icsEsc(t) {
+      return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    }
+    function buildIcs(st) {
+      const now = new Date();
+      const stamp = now.getUTCFullYear() + pad2(now.getUTCMonth() + 1) + pad2(now.getUTCDate()) + 'T' + pad2(now.getUTCHours()) + pad2(now.getUTCMinutes()) + pad2(now.getUTCSeconds()) + 'Z';
+      return [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Visual Notes//RU', 'CALSCALE:GREGORIAN',
+        'BEGIN:VEVENT',
+        'UID:' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '@visual-notes',
+        'DTSTAMP:' + stamp,
+        'DTSTART:' + icsStamp(st.start),
+        'DTEND:' + icsStamp(st.end),
+        'SUMMARY:' + icsEsc(st.title),
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc(st.title), 'TRIGGER:-PT0M', 'END:VALARM',
+        'END:VEVENT', 'END:VCALENDAR'
+      ].join('\r\n') + '\r\n';
+    }
+
+    function remAlarm() {
+      const d = new Date(remState.start);
+      launchUrl(intentUrl('android.intent.action.SET_ALARM', [
+        ['i.android.intent.extra.alarm.HOUR', d.getHours()],
+        ['i.android.intent.extra.alarm.MINUTES', d.getMinutes()],
+        ['S.android.intent.extra.alarm.MESSAGE', remState.title]
+      ]));
+    }
+    function remCalendar() {
+      launchUrl(intentUrl('android.intent.action.INSERT', [
+        ['l.beginTime', remState.start],
+        ['l.endTime', remState.end],
+        ['S.title', remState.title],
+        ['S.description', 'Из «Визуальных заметок»']
+      ], 'vnd.android.cursor.item/event'));
+    }
+    function remGoogle() {
+      const u = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({
+        action: 'TEMPLATE', text: remState.title,
+        dates: icsStamp(remState.start) + '/' + icsStamp(remState.end),
+        details: 'Из «Визуальных заметок»'
+      });
+      launchUrl(u);
+    }
+    function remIcs() {
+      const blob = new Blob([buildIcs(remState)], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'napominanie.ics';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 5000);
+      toast('Файл .ics скачан — откройте его, чтобы добавить в календарь', 4000);
+    }
+
+    function openRemind(el) {
+      closeWeather(); closeColorPanel(); closeSearch(); closeWorlds();
+      remState = { kind: el.dataset.k, start: +el.dataset.s, end: +el.dataset.e, title: el.dataset.title };
+      const d = new Date(remState.start), e = new Date(remState.end);
+      const when = d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' }) + ', ' +
+        pad2(d.getHours()) + ':' + pad2(d.getMinutes()) +
+        (el.dataset.given === '1' || e.getTime() - d.getTime() !== 3600000 ? '–' + pad2(e.getHours()) + ':' + pad2(e.getMinutes()) : '');
+      document.getElementById('rem-title').textContent = (remState.kind === 'alarm' ? '⏰ ' : '🔔 ') + remState.title;
+      document.getElementById('rem-info').textContent = when;
+
+      const warn = document.getElementById('rem-warn');
+      const diffMs = remState.start - Date.now();
+      let w = '';
+      if (diffMs <= 0) w = 'Это время уже прошло.';
+      else if (diffMs > 24 * 3600 * 1000) w = 'Будильник в Часах ставится только на ближайшие 24 часа и сработает в ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' в ближайший раз, а не в выбранный день. Для даты позже используйте календарь.';
+      warn.textContent = w;
+      warn.classList.toggle('hidden', !w);
+
+      const box = document.getElementById('rem-actions');
+      box.textContent = '';
+      const mk = (label, sub, fn, primary) => {
+        const b = document.createElement('button');
+        b.className = 'rem-btn' + (primary ? ' primary' : '');
+        b.textContent = label;
+        const sm = document.createElement('small');
+        sm.textContent = sub;
+        b.appendChild(sm);
+        b.addEventListener('click', fn);
+        box.appendChild(b);
+      };
+      const alarm = ['⏰ Поставить будильник в Часах', 'Звонит само, даже если приложение закрыто', remAlarm];
+      const cal = ['📅 Добавить в календарь телефона', 'Календарь напомнит в нужное время', remCalendar];
+      const order = remState.kind === 'alarm' ? [alarm, cal] : [cal, alarm];
+      mk(order[0][0], order[0][1], order[0][2], true);
+      mk(order[1][0], order[1][1], order[1][2], false);
+      mk('🌐 Google Календарь (ссылка)', 'Если есть приложение или сайт Google Календаря', remGoogle);
+      mk('⬇ Скачать файл .ics', 'Подойдёт для любого календаря', remIcs);
+      document.getElementById('remind-panel').classList.remove('hidden');
+    }
+    function closeRemind() {
+      const p = document.getElementById('remind-panel');
+      if (p) p.classList.add('hidden');
+      remState = null;
     }
 
     // ===== МИРЫ (отдельные блокноты). В памяти и на экране — только открытый мир =====
