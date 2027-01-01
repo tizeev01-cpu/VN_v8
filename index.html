@@ -240,7 +240,7 @@
     }
 
     /* Панель выбора цвета */
-    #color-panel, #worlds-panel, #weather-panel, #remind-panel, #diag-panel {
+    #color-panel, #worlds-panel, #weather-panel, #remind-panel, #diag-panel, #remlist-panel {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 250;
       background: #1a1a1a; border-top: 1px solid #444; border-radius: 16px 16px 0 0;
       padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
@@ -333,6 +333,34 @@
     .wx-h .t { font-weight: 600; font-size: 14px; }
     .wx-h .p { color: #7fb8ff; font-size: 11px; min-height: 13px; }
     .wx-h .h { color: #999; }
+    #rem-popup {
+      position: fixed; inset: 0; z-index: 500; background: rgba(0,0,0,0.72);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .rp-card {
+      width: 100%; max-width: 340px; background: #1a1a1a; border: 1px solid #ffd43b; border-radius: 18px;
+      padding: 18px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 40px rgba(0,0,0,0.9);
+    }
+    .rp-title { font-size: 13px; color: #ffd43b; }
+    .rp-text { font-size: 20px; font-weight: 700; word-break: break-word; }
+    .rp-when { font-size: 13px; color: #aaa; }
+    .rp-more { font-size: 12px; color: #888; }
+    .rp-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    .rp-btns .control-btn { flex: 1 1 auto; }
+    #rem-badge { color: #ffd43b; }
+    .rl-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+    .rl-row { display: flex; align-items: center; gap: 8px; background: #262626; border-radius: 10px; padding: 8px 8px 8px 12px; }
+    .rl-row.late { border-left: 3px solid #ff8a80; }
+    .rl-main { flex: 1; min-width: 0; }
+    .rl-t { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rl-s { font-size: 11px; color: #999; margin-top: 2px; }
+    .file-card { display: flex; align-items: center; gap: 10px; width: 100%; }
+    .file-ico { font-size: 30px; flex: 0 0 auto; }
+    .file-info { flex: 1; min-width: 0; }
+    .file-name { font-size: 14px; font-weight: 600; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .file-meta { font-size: 11px; color: #999; margin-top: 2px; }
+    .file-dl { background: #fff; color: #000; border: none; border-radius: 10px; padding: 9px 11px; font-size: 12px; font-weight: 600; flex: 0 0 auto; font-family: inherit; }
+    .file-dl:active { background: #ccc; }
     #toast {
       position: fixed; left: 50%; transform: translateX(-50%);
       bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 400;
@@ -350,6 +378,7 @@
     <button class="control-btn" id="sticky-btn" onclick="toggleSticky()"><span class="sticky-dot" id="sticky-dot"></span><span id="sticky-label">Цвет новых: выкл</span></button>
     <button class="control-btn" onclick="centerCanvas()">🎯 В центр</button>
     <button class="control-btn" onclick="openSearch()">🔍 Поиск</button>
+    <button class="control-btn" id="rem-btn" onclick="openRemList()">🔔 Напоминания<span id="rem-badge"></span></button>
     <button class="control-btn" onclick="collapseAll()">⊟ Свернуть всё</button>
     <button class="control-btn" onclick="exportBackup()">📥 Бэкап</button>
     <button class="control-btn" onclick="importBackup()">📤 Восстановить</button>
@@ -365,6 +394,7 @@
     </div>
     <button class="control-btn" onclick="importBackup('new')">📤 Новый мир из бэкапа</button>
     <div class="cp-label">Нажмите на мир, чтобы открыть. ✎ — переименовать, 📥 — бэкап этого мира, 📤 — восстановить в него из файла.</div>
+    <button class="control-btn" onclick="openDiag()">🛠 Диагностика</button>
   </div>
 
   <div id="search-panel" class="hidden">
@@ -375,12 +405,34 @@
     <div id="search-results"></div>
   </div>
 
+  <div id="rem-popup" class="hidden">
+    <div class="rp-card">
+      <div class="rp-title">🔔 Напоминание</div>
+      <div class="rp-text" id="rp-text"></div>
+      <div class="rp-when" id="rp-when"></div>
+      <div class="rp-more" id="rp-more"></div>
+      <div class="rp-btns">
+        <button class="control-btn" onclick="remDone()">✓ Готово</button>
+        <button class="control-btn" onclick="remSnooze(10)">+10 мин</button>
+        <button class="control-btn" onclick="remOpenNote()">↗ Открыть</button>
+      </div>
+      <button class="control-btn hidden" id="rp-all" onclick="remDoneAll()">✓ Отметить все готовыми</button>
+    </div>
+  </div>
+
+  <div id="remlist-panel" class="hidden">
+    <div class="cp-head"><b>🔔 Напоминания</b><button class="control-btn" onclick="closeRemList()">✕</button></div>
+    <div class="rl-list" id="rl-list"></div>
+    <button class="control-btn" onclick="remSignal()">🔊 Проверить звук и вибрацию</button>
+    <div class="cp-label">Напоминание создаётся записью в заметке: <b>|11:00 зайти в игру|</b> или <b>/28.12 12:00 встреча/</b>. Приложение показывает его, пока оно открыто или свёрнуто; если Android закрыл приложение — при следующем запуске как «пропущенное».</div>
+  </div>
+
   <div id="remind-panel" class="hidden">
     <div class="cp-head"><b id="rem-title">Напоминание</b><button class="control-btn" onclick="closeRemind()">✕</button></div>
     <div class="wx-msg" id="rem-info" style="padding:0"></div>
     <div id="rem-warn" class="wx-note hidden"></div>
+    <div id="rem-note" class="wx-note hidden"></div>
     <div id="rem-actions" style="display:flex;flex-direction:column;gap:8px"></div>
-    <div class="cp-label">Если кнопка ничего не делает — ваше приложение-обёртка не пропускает такие ссылки; попробуйте другую кнопку.</div>
     <button class="control-btn" onclick="openDiag()">🛠 Диагностика (если не работает)</button>
   </div>
 
@@ -484,7 +536,7 @@
     let lineDpr = 1;
     let drawPending = false;
 
-    const MAX_AUDIO_MB = 50, MAX_VIDEO_MB = 80;
+    const MAX_AUDIO_MB = 50, MAX_VIDEO_MB = 80, MAX_FILE_MB = 60;
 
     // ===== ВИРТУАЛИЗАЦИЯ: на экране существуют только те элементы, что рядом с видимой областью =====
     let visibleIds = [];            // id заметок, у которых раскрыты все родители
@@ -640,7 +692,7 @@
       let changed = 0;
       for (const n of Object.values(obj)) {
         for (const b of n.boxes) {
-          if ((b.type === 'audio' || b.type === 'video') && typeof b.data === 'string' && b.data.startsWith('data:')) {
+          if ((b.type === 'audio' || b.type === 'video' || b.type === 'file') && typeof b.data === 'string' && b.data.startsWith('data:')) {
             try {
               const blob = await dataUrlToBlob(b.data);
               await mediaPut(b.id, blob);
@@ -662,6 +714,7 @@
       clearTimeout(saveTimer);
       if (!dirty || savingDisabled) return Promise.resolve(false);
       dirty = false;
+      scheduleRemScan();
       const data = nodes, key = worldKey(activeWorldId);
       savingChain = savingChain.then(() => dbSave(data, key));
       return savingChain;
@@ -957,7 +1010,7 @@
           if (!b || typeof b !== 'object') return;
           const box = Object.assign({}, b);
           box.id = (typeof b.id === 'string' && b.id) ? b.id : `box_${key}_${i}`;
-          box.type = ['text', 'image', 'audio', 'video'].includes(b.type) ? b.type : 'text';
+          box.type = ['text', 'image', 'audio', 'video', 'file'].includes(b.type) ? b.type : 'text';
           box.offsetX = Number.isFinite(b.offsetX) ? b.offsetX : (Number.isFinite(b.x) ? b.x - node.x : 0);
           box.offsetY = Number.isFinite(b.offsetY) ? b.offsetY : (Number.isFinite(b.y) ? b.y - node.y : 50);
           box.width = Number.isFinite(b.width) ? b.width : 240;
@@ -1094,7 +1147,7 @@
       return !(r < v.l || l > v.r || b < v.t || t > v.b);
     }
 
-    const BOX_DEFAULT_H = { image: 420, audio: 140, video: 260, text: 160 };
+    const BOX_DEFAULT_H = { image: 420, audio: 140, video: 260, file: 110, text: 160 };
     function boxH(box) {
       return boxHeightCache.get(box.id) || BOX_DEFAULT_H[box.type] || 160;
     }
@@ -1116,13 +1169,6 @@
       return !!m && !m.paused;
     }
 
-    function traceEdge(ctx, p, n) {
-      const sx = p.x, sy = p.y + 16, ex = n.x, ey = n.y + 16;
-      const dy = (ey - sy) / 2;
-      ctx.moveTo(sx, sy);
-      ctx.bezierCurveTo(sx, sy + dy, ex, ey - dy, ex, ey);
-    }
-
     function resizeLineCanvas() {
       lineDpr = window.devicePixelRatio || 1;
       const w = container.clientWidth || window.innerWidth;
@@ -1134,19 +1180,33 @@
       drawLines();
     }
 
-    // Все линии заново рисуются из данных при каждом движении — они не могут «потеряться»
+    let lineStats = { edges: 0, boxEdges: 0, at: 0 };
+
+    // Все линии заново рисуются из данных. Координаты считаются сразу в пикселях экрана (без transform у canvas):
+    // так в браузере не бывает огромных чисел, и отрисовка не зависит от особенностей WebView.
     function drawLines() {
       const ctx = lctx;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, lineCanvas.width, lineCanvas.height);
+      lineStats = { edges: 0, boxEdges: 0, at: Date.now() };
       if (!visibleIds.length) return;
-      const k = lineDpr * scale;
-      ctx.setTransform(k, 0, 0, k, lineDpr * panX, lineDpr * panY);
+      const k = scale * lineDpr, ox = panX * lineDpr, oy = panY * lineDpr;
+      const X = x => x * k + ox, Y = y => y * k + oy;
       const v = viewRect(60);
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const trace = (p, n) => {
+        const sx = X(p.x), sy = Y(p.y + 16), ex = X(n.x), ey = Y(n.y + 16);
+        if (!isFinite(sx + sy + ex + ey)) return false;
+        const dy = (ey - sy) / 2;
+        ctx.moveTo(sx, sy);
+        ctx.bezierCurveTo(sx, sy + dy, ex, ey - dy, ex, ey);
+        return true;
+      };
 
       // 1) линии между заметками
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(1, 2 * k);
       ctx.setLineDash([]);
       ctx.strokeStyle = 'rgba(255,255,255,0.5)';
       ctx.beginPath();
@@ -1158,23 +1218,23 @@
         if (!p) continue;
         if (!inRect(v, Math.min(p.x, n.x), Math.min(p.y, n.y), Math.max(p.x, n.x), Math.max(p.y, n.y) + 32)) continue;
         if (n.color) { colored.push([p, n]); continue; }
-        traceEdge(ctx, p, n);
+        if (trace(p, n)) lineStats.edges++;
       }
       ctx.stroke();
       if (colored.length) {
         ctx.globalAlpha = 0.75;
-        for (const [p, n] of colored) {
+        for (const pair of colored) {
           ctx.beginPath();
-          ctx.strokeStyle = n.color;
-          traceEdge(ctx, p, n);
+          ctx.strokeStyle = pair[1].color;
+          if (trace(pair[0], pair[1])) lineStats.edges++;
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
       }
 
       // 2) пунктир от заметки к её карточкам
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = Math.max(1, 1.5 * k);
+      ctx.setLineDash([4 * k, 4 * k]);
       ctx.strokeStyle = 'rgba(255,255,255,0.25)';
       ctx.beginPath();
       for (const id of visibleIds) {
@@ -1183,8 +1243,11 @@
         for (const box of n.boxes) {
           const bx = n.x + box.offsetX, by = n.y + box.offsetY;
           if (!inRect(v, Math.min(n.x, bx), Math.min(n.y + 16, by), Math.max(n.x, bx), Math.max(n.y + 16, by))) continue;
-          ctx.moveTo(n.x, n.y + 16);
-          ctx.lineTo(bx, by);
+          const sx = X(n.x), sy = Y(n.y + 16), ex = X(bx), ey = Y(by);
+          if (!isFinite(sx + sy + ex + ey)) continue;
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ex, ey);
+          lineStats.boxEdges++;
         }
       }
       ctx.stroke();
@@ -1266,6 +1329,7 @@
           <button class="tool-btn" data-act="video">🎬 Видео</button>
           <button class="tool-btn" data-act="audio">🎙 Аудио</button>
           <button class="tool-btn" data-act="record">⏺ Запись</button>
+          <button class="tool-btn" data-act="file">📎 Файл</button>
           <button class="tool-btn" data-act="color">🎨</button>
           ${node.parentId ? '<button class="tool-btn danger" data-act="deleteNode">🗑</button>' : ''}
         </div>
@@ -1281,7 +1345,7 @@
       div.querySelector('.node-dot').dataset.id = node.id;
       const input = div.querySelector('.node-title-input');
       input.value = node.title;
-      renderDateChips(div.querySelector('.node-chips'), node.title);
+      renderDateChips(div.querySelector('.node-chips'), node.title, node.id);
       input.addEventListener('focus', () => setActiveToolbar(node.id));
       input.addEventListener('input', () => updateTitle(node.id, input.value));
 
@@ -1484,6 +1548,33 @@
         boxDiv.classList.add('with-footer');
         afterInsert = () => attachMedia(box, boxDiv, p.media, p.errEl);
         resizable = true;
+      } else if (box.type === 'file') {
+        const card = document.createElement('div');
+        card.className = 'file-card';
+        const ico = document.createElement('div');
+        ico.className = 'file-ico';
+        ico.textContent = fileIcon(box.name, box.mime);
+        const info = document.createElement('div');
+        info.className = 'file-info';
+        const nm = document.createElement('div');
+        nm.className = 'file-name';
+        nm.textContent = box.name || 'Файл';
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        const ext = (box.name || '').includes('.') ? (box.name.split('.').pop() || '').toUpperCase().slice(0, 6) : '';
+        meta.textContent = fmtSize(box.size) + (ext ? ' · ' + ext : '');
+        info.appendChild(nm);
+        info.appendChild(meta);
+        const dl = document.createElement('button');
+        dl.className = 'file-dl';
+        dl.dataset.act = 'download';
+        dl.textContent = '⬇ Скачать';
+        card.appendChild(ico);
+        card.appendChild(info);
+        card.appendChild(dl);
+        boxDiv.appendChild(card);
+        boxDiv.classList.add('with-footer');
+        resizable = true;
       } else {
         const ta = document.createElement('textarea');
         ta.className = 'node-text-editor';
@@ -1494,7 +1585,7 @@
         boxDiv.appendChild(ta);
         const chips = document.createElement('div');
         chips.className = 'date-chips hidden';
-        renderDateChips(chips, ta.value);
+        renderDateChips(chips, ta.value, box.id);
         boxDiv.appendChild(chips);
         pendingTA.push(ta);
         resizable = true;
@@ -1511,7 +1602,7 @@
       boxDiv.style.width = `${box.width || 240}px`;
       nodesContainer.appendChild(boxDiv);
       boxEls.set(box.id, { el: boxDiv });
-      if (box.type === 'text' || box.type === 'audio') pendingMeasure.push({ id: box.id, el: boxDiv });
+      if (box.type === 'text' || box.type === 'audio' || box.type === 'file') pendingMeasure.push({ id: box.id, el: boxDiv });
       if (afterInsert) afterInsert();
     }
 
@@ -1537,7 +1628,7 @@
     }
 
     function minWidthFor(type) {
-      return type === 'audio' ? 220 : (type === 'video' ? 160 : 120);
+      return type === 'audio' ? 220 : (type === 'file' ? 200 : (type === 'video' ? 160 : 120));
     }
 
     // ===== ТАЧ =====
@@ -1741,6 +1832,7 @@
           case 'photo': triggerFile(id, 'image'); break;
           case 'video': triggerFile(id, 'video'); break;
           case 'audio': triggerFile(id, 'audio'); break;
+          case 'file': triggerFile(id, 'file'); break;
           case 'record': startRecording(id); break;
           case 'color': openColorPanel(id); break;
           case 'deleteNode': deleteNode(id); break;
@@ -1752,6 +1844,7 @@
         if (act === 'removeBox') removeBox(boxEl.dataset.nodeId, boxEl.dataset.boxId);
         else if (act === 'viewImage') openViewer(boxEl.dataset.nodeId, boxEl.dataset.boxId);
         else if (act === 'weather') openWeatherFromEl(el);
+        else if (act === 'download') downloadFileBox(boxEl.dataset.nodeId, boxEl.dataset.boxId);
         else if (act === 'remind') openRemind(el);
       }
     });
@@ -1849,6 +1942,49 @@
       render();
     }
 
+    // ===== ФАЙЛЫ: любой файл хранится внутри приложения и скачивается обратно =====
+    function fmtSize(n) {
+      if (!isFinite(n) || n < 0) return '';
+      if (n < 1024) return n + ' Б';
+      if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' КБ';
+      return (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0) + ' МБ';
+    }
+    function fileIcon(name, mime) {
+      const ext = ((name || '').split('.').pop() || '').toLowerCase();
+      const m = (mime || '').toLowerCase();
+      if (ext === 'pdf' || m === 'application/pdf') return '📕';
+      if (['doc', 'docx', 'odt', 'rtf'].includes(ext)) return '📘';
+      if (['xls', 'xlsx', 'ods', 'csv'].includes(ext)) return '📗';
+      if (['ppt', 'pptx', 'odp'].includes(ext)) return '📙';
+      if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return '🗜';
+      if (['txt', 'md', 'log'].includes(ext)) return '📄';
+      if (['json', 'xml', 'html', 'js', 'py'].includes(ext)) return '🧾';
+      if (ext === 'apk') return '🤖';
+      if (m.startsWith('image/')) return '🖼';
+      if (m.startsWith('audio/')) return '🎵';
+      if (m.startsWith('video/')) return '🎞';
+      return '📎';
+    }
+    async function downloadFileBox(nodeId, boxId) {
+      const box = nodes[nodeId] && nodes[nodeId].boxes.find(b => b.id === boxId);
+      if (!box) return;
+      let blob = null;
+      try {
+        blob = box.mediaRef ? await mediaGet(boxId) : (box.data ? await dataUrlToBlob(box.data) : null);
+      } catch (e) {}
+      if (!blob) { toast('Файл не найден в хранилище'); return; }
+      const out = new Blob([blob], { type: box.mime || blob.type || 'application/octet-stream' });
+      const url = URL.createObjectURL(out);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = box.name || 'file';
+      document.body.appendChild(a);
+      a.click();
+      // ссылка живёт долго: обёртка может забрать файл не сразу
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 90000);
+      toast('Скачиваю «' + (box.name || 'файл') + '» — ищите в загрузках телефона', 4500);
+    }
+
     // ===== ПОГОДА ПО ДАТЕ: Open-Meteo (прогноз и архив) + OpenStreetMap (названия мест) =====
     const WX_CODES = {
       0: ['☀️', 'Ясно'], 1: ['🌤', 'Преимущественно ясно'], 2: ['⛅', 'Переменная облачность'], 3: ['☁️', 'Пасмурно'],
@@ -1932,7 +2068,7 @@
     }
 
     // Под текстом с датой появляется кнопка «🌤 28 дек 12:00»
-    function renderDateChips(el, text) {
+    function renderDateChips(el, text, ownerId) {
       if (!el) return;
       const list = findDates(text);
       el.textContent = '';
@@ -1948,7 +2084,7 @@
         b.textContent = '🌤 ' + label;
         el.appendChild(b);
       });
-      const rems = findReminders(text);
+      const rems = findReminders(text, { owner: ownerId, seen: getSeen() });
       rems.forEach(r => {
         const b = document.createElement('button');
         b.className = 'date-chip rem';
@@ -2113,6 +2249,7 @@
     function closeWeather() {
       closeRemind();
       closeDiag();
+      closeRemList();
       const p = document.getElementById('weather-panel');
       if (p) p.classList.add('hidden');
       wxState = null;
@@ -2377,68 +2514,7 @@
     const REM_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.:/])([/|])[ \t]*(?:(${DATE_TOK})[ \t,;]*(?:в |с )?)?(\d{1,2}:\d{2})(?:[ \t]*[-–—][ \t]*(\d{1,2}:\d{2}))?[ \t,;:.]*([^/|\n]*?)[ \t]*\1(?![\p{L}\p{N}])`, 'giu');
     const PRE_DATE_RE = new RegExp(String.raw`(?<![\p{L}\p{N}.])(${DATE_TOK})[ \t,;]*$`, 'iu');
 
-    function findReminders(text) {
-      const out = [];
-      if (!text) return out;
-      REM_RE.lastIndex = 0;
-      let m;
-      while ((m = REM_RE.exec(text)) && out.length < 4) {
-        const kind = m[1] === '/' ? 'alarm' : 'remind';
-        let tok = m[2];
-        if (!tok) {
-          const pre = PRE_DATE_RE.exec(text.slice(Math.max(0, m.index - 30), m.index));
-          if (pre) tok = pre[1];
-        }
-        const t1 = validTime(m[3]);
-        if (!t1) continue;
-        const t2 = validTime(m[4]);
-        let iso = null;
-        if (tok) { iso = resolveDateToken(tok); if (!iso) continue; }
-        const [h, mi] = t1.split(':').map(Number);
-        let start;
-        if (iso) {
-          const [y, mo, d] = iso.split('-').map(Number);
-          start = new Date(y, mo - 1, d, h, mi, 0, 0);
-        } else {
-          // без даты — ближайшее такое время (сегодня, если оно ещё не прошло, иначе завтра)
-          const now = new Date();
-          start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, mi, 0, 0);
-          if (start.getTime() <= now.getTime()) start.setDate(start.getDate() + 1);
-        }
-        let end = null;
-        if (t2) {
-          const [h2, m2] = t2.split(':').map(Number);
-          end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), h2, m2, 0, 0);
-          if (end <= start) end.setDate(end.getDate() + 1);
-        }
-        out.push({
-          kind, t1, t2, dateGiven: !!iso,
-          title: (m[5] || '').trim() || (kind === 'alarm' ? 'Будильник' : 'Напоминание'),
-          start: start.getTime(),
-          end: (end || new Date(start.getTime() + 3600000)).getTime()
-        });
-      }
-      return out;
-    }
-
-    function remChipLabel(r) {
-      let s = r.kind === 'alarm' ? '⏰ ' : '🔔 ';
-      if (r.dateGiven) s += new Date(r.start).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') + ' ';
-      s += r.t1 + (r.t2 ? '–' + r.t2 : '');
-      const t = r.title.length > 22 ? r.title.slice(0, 21) + '…' : r.title;
-      return s + ' ' + t;
-    }
-
     let remState = null;
-
-    function intentUrl(action, extras, type) {
-      let s = 'intent:#Intent;action=' + action + ';';
-      if (type) s += 'type=' + type + ';';
-      extras.forEach(e => { s += e[0] + '=' + encodeURIComponent(String(e[1])) + ';'; });
-      // если ссылку не поймёт сам Chrome, он вернётся на эту страницу, а не на страницу ошибки
-      s += 'S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end';
-      return s;
-    }
 
     function launchUrl(url) {
       const a = document.createElement('a');
@@ -2453,43 +2529,16 @@
     function isWebView() {
       return /; wv\)/.test(navigator.userAgent) || (/Version\/[\d.]+/.test(navigator.userAgent) && /Android/.test(navigator.userAgent));
     }
-    function viaIframe(url) {
-      const f = document.createElement('iframe');
-      f.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none';
-      f.src = url;
-      document.body.appendChild(f);
-      setTimeout(() => f.remove(), 4000);
+    // Мост, который добавляет приложение-обёртка (в вашем случае AndroidBridge.openExternal открывает ссылку во внешнем приложении)
+    function hasBridge() {
+      return typeof window.AndroidBridge === 'object' && window.AndroidBridge !== null && typeof window.AndroidBridge.openExternal === 'function';
     }
-    function viaLocation(url) {
-      window.location.href = url;
+    function bridgeOpen(url) {
+      try { window.AndroidBridge.openExternal(url); return true; } catch (e) { return false; }
     }
-
-    // Запускает intent-ссылку и следит, ушло ли приложение в фон (значит, Часы/календарь открылись).
-    // В обёртке-WebView сначала пробует скрытый фрейм, потом обычный переход; если ничего — подсказывает, что делать.
-    function launchIntent(url) {
-      let fired = false;
-      const mark = () => { fired = true; };
-      const cleanup = () => {
-        document.removeEventListener('visibilitychange', mark);
-        window.removeEventListener('blur', mark);
-        window.removeEventListener('pagehide', mark);
-      };
-      document.addEventListener('visibilitychange', mark);
-      window.addEventListener('blur', mark);
-      window.addEventListener('pagehide', mark);
-      const failMsg = () => toast('Приложение не открыло Часы/календарь. Попробуйте другой вариант или откройте «Диагностику».', 7000);
-
-      if (!isWebView()) {
-        launchUrl(url);
-        setTimeout(() => { cleanup(); if (!fired) failMsg(); }, 2500);
-        return;
-      }
-      viaIframe(url);
-      setTimeout(() => {
-        if (fired) { cleanup(); return; }
-        viaLocation(url);
-        setTimeout(() => { cleanup(); if (!fired) failMsg(); }, 2500);
-      }, 2200);
+    function openLink(url) {
+      if (hasBridge() && bridgeOpen(url)) return;
+      launchUrl(url);
     }
 
     function icsStamp(ms) {
@@ -2515,29 +2564,13 @@
       ].join('\r\n') + '\r\n';
     }
 
-    function remAlarm() {
-      const d = new Date(remState.start);
-      launchIntent(intentUrl('android.intent.action.SET_ALARM', [
-        ['i.android.intent.extra.alarm.HOUR', d.getHours()],
-        ['i.android.intent.extra.alarm.MINUTES', d.getMinutes()],
-        ['S.android.intent.extra.alarm.MESSAGE', remState.title]
-      ]));
-    }
-    function remCalendar() {
-      launchIntent(intentUrl('android.intent.action.INSERT', [
-        ['l.beginTime', remState.start],
-        ['l.endTime', remState.end],
-        ['S.title', remState.title],
-        ['S.description', 'Из «Визуальных заметок»']
-      ], 'vnd.android.cursor.item/event'));
-    }
     function remGoogle() {
       const u = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({
         action: 'TEMPLATE', text: remState.title,
         dates: icsStamp(remState.start) + '/' + icsStamp(remState.end),
         details: 'Из «Визуальных заметок»'
       });
-      launchUrl(u);
+      openLink(u);
     }
     function remIcs() {
       const blob = new Blob([buildIcs(remState)], { type: 'text/calendar;charset=utf-8' });
@@ -2551,23 +2584,362 @@
       toast('Файл .ics скачан — откройте его, чтобы добавить в календарь', 4000);
     }
 
+    // Напоминание — запись в тексте: |11:00 зайти в игру| или /28.12 12:00-14:00 встреча/ (дата необязательна).
+    // Без даты — ближайшее такое время; «первое увиденное» время запоминается, чтобы напоминание не повторялось каждый день.
+    function findReminders(text, ctx) {
+      const out = [];
+      if (!text) return out;
+      const limit = ctx && ctx.write ? 50 : 4;
+      REM_RE.lastIndex = 0;
+      let m;
+      while ((m = REM_RE.exec(text)) && out.length < limit) {
+        let tok = m[2];
+        if (!tok) {
+          const pre = PRE_DATE_RE.exec(text.slice(Math.max(0, m.index - 30), m.index));
+          if (pre) tok = pre[1];
+        }
+        const t1 = validTime(m[3]);
+        if (!t1) continue;
+        const t2 = validTime(m[4]);
+        let iso = null;
+        if (tok) { iso = resolveDateToken(tok); if (!iso) continue; }
+        const [h, mi] = t1.split(':').map(Number);
+        let start;
+        if (iso) {
+          const [y, mo, d] = iso.split('-').map(Number);
+          start = new Date(y, mo - 1, d, h, mi, 0, 0);
+        } else {
+          const now = new Date();
+          start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, mi, 0, 0);
+          if (start.getTime() <= now.getTime()) start.setDate(start.getDate() + 1);
+        }
+        let dur = 3600000;
+        if (t2) {
+          const [h2, m2] = t2.split(':').map(Number);
+          let end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), h2, m2, 0, 0);
+          if (end <= start) end.setDate(end.getDate() + 1);
+          dur = end.getTime() - start.getTime();
+        }
+        const title = (m[5] || '').trim() || 'Напоминание';
+        let startMs = start.getTime();
+        let key = null;
+        if (ctx && ctx.owner !== undefined) {
+          key = (ctx.world || activeWorldId) + '|' + ctx.owner + '|' + t1 + '|' + (t2 || '') + '|' + (iso || '') + '|' + title;
+          if (!iso && ctx.seen) {
+            if (ctx.seen[key] !== undefined) startMs = ctx.seen[key];
+            else if (ctx.write) { ctx.seen[key] = startMs; ctx.changed = true; }
+          }
+        }
+        out.push({ t1, t2, dateGiven: !!iso, iso, title, start: startMs, end: startMs + dur, key });
+      }
+      return out;
+    }
+
+    function remChipLabel(r) {
+      let s = '🔔 ';
+      if (r.dateGiven) s += new Date(r.start).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') + ' ';
+      s += r.t1 + (r.t2 ? '–' + r.t2 : '');
+      const t = r.title.length > 22 ? r.title.slice(0, 21) + '…' : r.title;
+      return s + ' ' + t;
+    }
+
+    // --- хранилище напоминаний (localStorage, общее для всех миров) ---
+    const REM_SEEN_KEY = 'vn_rem_seen_v1', REM_FIRED_KEY = 'vn_rem_fired_v1', REM_SNOOZE_KEY = 'vn_rem_snooze_v1', REM_INDEX_KEY = 'vn_rem_index_v1';
+    function lsGet(k, def) {
+      try { const v = JSON.parse(localStorage.getItem(k)); return (v === null || v === undefined) ? def : v; } catch (e) { return def; }
+    }
+    function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+    let remSeenCache = null;
+    function getSeen() { if (!remSeenCache) remSeenCache = lsGet(REM_SEEN_KEY, {}); return remSeenCache; }
+
+    let remScanTimer = null;
+    function scheduleRemScan() {
+      clearTimeout(remScanTimer);
+      remScanTimer = setTimeout(scanReminders, 1000);
+    }
+
+    // Собирает все напоминания открытого мира в общий список (по нему приложение и следит за временем)
+    function scanReminders() {
+      if (!meta) return;
+      const seen = getSeen();
+      const ctx = { seen, changed: false, write: true, world: activeWorldId };
+      const items = [];
+      const add = (owner, nid, text) => {
+        if (!text || (text.indexOf('/') < 0 && text.indexOf('|') < 0)) return;
+        ctx.owner = owner;
+        findReminders(text, ctx).forEach(r => items.push({ key: r.key, s: r.start, d: r.end - r.start, t: r.title, n: nid }));
+      };
+      for (const n of Object.values(nodes)) {
+        add(n.id, n.id, n.title);
+        for (const b of n.boxes) if (b.type === 'text') add(b.id, n.id, b.text);
+      }
+      // чистим «запомненные» времена давно удалённых записей этого мира
+      const live = new Set(items.map(i => i.key));
+      const cut = Date.now() - 60 * 86400000;
+      const prefix = activeWorldId + '|';
+      Object.keys(seen).forEach(k => { if (k.startsWith(prefix) && !live.has(k) && seen[k] < cut) { delete seen[k]; ctx.changed = true; } });
+      if (ctx.changed) lsSet(REM_SEEN_KEY, seen);
+      const index = lsGet(REM_INDEX_KEY, {});
+      const w = curWorld();
+      index[activeWorldId] = { name: w ? w.name : 'Мир', items };
+      lsSet(REM_INDEX_KEY, index);
+      remUpdateBadge();
+    }
+
+    function remEffective(it, snooze) { return snooze[it.key] || it.s; }
+
+    function fmtWhen(ms) {
+      const d = new Date(ms), n = new Date();
+      const t = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+      const day0 = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+      const diff = Math.round((day0(d) - day0(n)) / 86400000);
+      if (diff === 0) return 'сегодня ' + t;
+      if (diff === 1) return 'завтра ' + t;
+      if (diff === -1) return 'вчера ' + t;
+      return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') + ' ' + t;
+    }
+
+    function remPending() {
+      const index = lsGet(REM_INDEX_KEY, {}), fired = lsGet(REM_FIRED_KEY, {}), snooze = lsGet(REM_SNOOZE_KEY, {});
+      const out = [];
+      Object.keys(index).forEach(wid => {
+        (index[wid].items || []).forEach(it => {
+          if (fired[it.key]) return;
+          out.push(Object.assign({}, it, { wid, wname: index[wid].name, eff: remEffective(it, snooze) }));
+        });
+      });
+      out.sort((a, b) => a.eff - b.eff);
+      return out;
+    }
+
+    function remUpdateBadge() {
+      const n = remPending().filter(x => x.eff <= Date.now() + 24 * 3600 * 1000).length;
+      const el = document.getElementById('rem-badge');
+      if (el) el.textContent = n ? ' · ' + n : '';
+    }
+
+    // --- сигнал: вибрация и звук ---
+    let audioCtx = null;
+    function unlockAudio() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = audioCtx || new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {}
+    }
+    document.addEventListener('touchstart', unlockAudio, { once: true, passive: true });
+    document.addEventListener('click', unlockAudio, { once: true });
+
+    function playBeep() {
+      try {
+        unlockAudio();
+        if (!audioCtx) return;
+        const t = audioCtx.currentTime;
+        for (let i = 0; i < 3; i++) {
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = 'sine';
+          o.frequency.value = 880;
+          o.connect(g);
+          g.connect(audioCtx.destination);
+          const t0 = t + i * 0.4;
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.45, t0 + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
+          o.start(t0);
+          o.stop(t0 + 0.35);
+        }
+      } catch (e) {}
+    }
+    function doVibrate() {
+      try {
+        if (navigator.vibrate) { navigator.vibrate([400, 200, 400, 200, 400]); return; }
+        if (window.AndroidBridge && typeof window.AndroidBridge.vibrate === 'function') window.AndroidBridge.vibrate(800);
+      } catch (e) {}
+    }
+    function remSignal() {
+      doVibrate();
+      playBeep();
+      toast('Сигнал подан: если не было ни звука, ни вибрации — проверьте громкость и режим «Не беспокоить»', 4500);
+    }
+    function sysNotify(title, body) {
+      try {
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || document.visibilityState !== 'hidden') return;
+        if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+          navigator.serviceWorker.ready.then(r => r.showNotification(title, { body, tag: 'vn-rem', requireInteraction: true, vibrate: [300, 150, 300] })).catch(() => { try { new Notification(title, { body }); } catch (e) {} });
+        } else {
+          new Notification(title, { body });
+        }
+      } catch (e) {}
+    }
+
+    // --- показ напоминаний ---
+    let remQueue = [];
+    const remShown = new Set();
+    let remCheckTimer = null;
+
+    function remCheck() {
+      remUpdateBadge();
+      const now = Date.now();
+      const fired = lsGet(REM_FIRED_KEY, {});
+      let firedChanged = false;
+      const due = remPending().filter(x => x.eff <= now);
+      due.forEach(x => {
+        if (now - x.eff > 3 * 86400000) { fired[x.key] = now; firedChanged = true; }   // совсем старые — тихо закрываем
+      });
+      if (firedChanged) lsSet(REM_FIRED_KEY, fired);
+      let added = false;
+      due.forEach(x => {
+        if (fired[x.key] || remShown.has(x.key) || remQueue.some(q => q.key === x.key)) return;
+        remQueue.push(x);
+        added = true;
+      });
+      if (added && document.getElementById('rem-popup').classList.contains('hidden')) remShowNext(true);
+      else if (added) remRenderPopup();
+    }
+
+    function remShowNext(signal) {
+      if (!remQueue.length) { document.getElementById('rem-popup').classList.add('hidden'); return; }
+      remShown.add(remQueue[0].key);
+      remRenderPopup();
+      document.getElementById('rem-popup').classList.remove('hidden');
+      if (signal) {
+        doVibrate();
+        playBeep();
+        sysNotify('🔔 ' + remQueue[0].t, fmtWhen(remQueue[0].eff));
+      }
+    }
+
+    function remRenderPopup() {
+      const cur = remQueue[0];
+      if (!cur) return;
+      const late = Date.now() - cur.eff;
+      document.getElementById('rp-text').textContent = cur.t;
+      document.getElementById('rp-when').textContent = (late > 2 * 60000 ? 'Пропущено · ' : 'Сейчас · ') + fmtWhen(cur.eff) + (meta && meta.worlds.length > 1 ? ' · ' + cur.wname : '');
+      const more = remQueue.length - 1;
+      document.getElementById('rp-more').textContent = more > 0 ? 'Ещё напоминаний: ' + more : '';
+      document.getElementById('rp-all').classList.toggle('hidden', more < 1);
+    }
+
+    function remDone() {
+      const cur = remQueue.shift();
+      if (cur) {
+        const fired = lsGet(REM_FIRED_KEY, {});
+        fired[cur.key] = Date.now();
+        lsSet(REM_FIRED_KEY, fired);
+      }
+      remShowNext(false);
+      remUpdateBadge();
+      if (!document.getElementById('remlist-panel').classList.contains('hidden')) renderRemList();
+    }
+    function remDoneAll() {
+      const fired = lsGet(REM_FIRED_KEY, {});
+      remQueue.forEach(q => { fired[q.key] = Date.now(); });
+      lsSet(REM_FIRED_KEY, fired);
+      remQueue = [];
+      remShowNext(false);
+      remUpdateBadge();
+    }
+    function remSnooze(min) {
+      const cur = remQueue.shift();
+      if (cur) {
+        const snooze = lsGet(REM_SNOOZE_KEY, {});
+        snooze[cur.key] = Date.now() + min * 60000;
+        lsSet(REM_SNOOZE_KEY, snooze);
+        remShown.delete(cur.key);
+      }
+      remShowNext(false);
+      remUpdateBadge();
+    }
+    async function remOpenNote() {
+      const cur = remQueue[0];
+      if (!cur) return;
+      remDone();
+      await remGoTo(cur.wid, cur.n);
+    }
+    async function remGoTo(wid, nid) {
+      try {
+        if (wid !== activeWorldId) { const ok = await switchWorld(wid, true); if (!ok) return; }
+        closeRemList();
+        goToNode(nid);
+      } catch (e) {}
+    }
+
+    // --- список напоминаний ---
+    function openRemList() {
+      closeWeather(); closeColorPanel(); closeSearch(); closeWorlds();
+      renderRemList();
+      document.getElementById('remlist-panel').classList.remove('hidden');
+    }
+    function closeRemList() {
+      const p = document.getElementById('remlist-panel');
+      if (p) p.classList.add('hidden');
+    }
+    function renderRemList() {
+      const box = document.getElementById('rl-list');
+      box.textContent = '';
+      const items = remPending().slice(0, 60);
+      if (!items.length) {
+        const e = document.createElement('div');
+        e.className = 'wx-msg';
+        e.textContent = 'Пока нет напоминаний. Напишите в заметке, например: |11:00 зайти в игру|';
+        box.appendChild(e);
+        return;
+      }
+      const now = Date.now();
+      items.forEach(it => {
+        const row = document.createElement('div');
+        row.className = 'rl-row' + (it.eff < now ? ' late' : '');
+        const main = document.createElement('div');
+        main.className = 'rl-main';
+        const t = document.createElement('div');
+        t.className = 'rl-t';
+        t.textContent = it.t;
+        const sub = document.createElement('div');
+        sub.className = 'rl-s';
+        sub.textContent = (it.eff < now ? 'пропущено · ' : '') + fmtWhen(it.eff) + (meta && meta.worlds.length > 1 ? ' · ' + it.wname : '');
+        main.appendChild(t);
+        main.appendChild(sub);
+        row.appendChild(main);
+        const mk = (label, fn) => {
+          const b = document.createElement('button');
+          b.className = 'w-btn';
+          b.textContent = label;
+          b.addEventListener('click', fn);
+          row.appendChild(b);
+        };
+        mk('↗', () => remGoTo(it.wid, it.n));
+        mk('✓', () => {
+          const fired = lsGet(REM_FIRED_KEY, {});
+          fired[it.key] = Date.now();
+          lsSet(REM_FIRED_KEY, fired);
+          remQueue = remQueue.filter(q => q.key !== it.key);
+          remUpdateBadge();
+          renderRemList();
+        });
+        box.appendChild(row);
+      });
+    }
+
+    // --- окно по тапу на кнопку-напоминание ---
     function openRemind(el) {
       closeWeather(); closeColorPanel(); closeSearch(); closeWorlds();
-      remState = { kind: el.dataset.k, start: +el.dataset.s, end: +el.dataset.e, title: el.dataset.title };
+      remState = { start: +el.dataset.s, end: +el.dataset.e, title: el.dataset.title };
       const d = new Date(remState.start), e = new Date(remState.end);
       const when = d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' }) + ', ' +
         pad2(d.getHours()) + ':' + pad2(d.getMinutes()) +
-        (el.dataset.given === '1' || e.getTime() - d.getTime() !== 3600000 ? '–' + pad2(e.getHours()) + ':' + pad2(e.getMinutes()) : '');
-      document.getElementById('rem-title').textContent = (remState.kind === 'alarm' ? '⏰ ' : '🔔 ') + remState.title;
+        (e.getTime() - d.getTime() !== 3600000 ? '–' + pad2(e.getHours()) + ':' + pad2(e.getMinutes()) : '');
+      document.getElementById('rem-title').textContent = '🔔 ' + remState.title;
       document.getElementById('rem-info').textContent = when;
 
       const warn = document.getElementById('rem-warn');
       const diffMs = remState.start - Date.now();
-      let w = '';
-      if (diffMs <= 0) w = 'Это время уже прошло.';
-      else if (diffMs > 24 * 3600 * 1000) w = 'Будильник в Часах ставится только на ближайшие 24 часа и сработает в ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' в ближайший раз, а не в выбранный день. Для даты позже используйте календарь.';
-      warn.textContent = w;
-      warn.classList.toggle('hidden', !w);
+      if (diffMs <= 0) { warn.textContent = 'Это время уже прошло — приложение покажет напоминание как пропущенное, если не показало раньше.'; warn.classList.remove('hidden'); }
+      else warn.classList.add('hidden');
+
+      const note = document.getElementById('rem-note');
+      note.textContent = 'Приложение напомнит само (звук и вибрация), пока оно открыто или свёрнуто. Если Android закроет приложение, напоминание появится при следующем запуске. Чтобы напоминало даже при закрытом приложении, добавьте событие в Google Календарь.';
+      note.classList.remove('hidden');
 
       const box = document.getElementById('rem-actions');
       box.textContent = '';
@@ -2581,15 +2953,15 @@
         b.addEventListener('click', fn);
         box.appendChild(b);
       };
-      const alarm = ['⏰ Поставить будильник в Часах', 'Звонит само, даже если приложение закрыто', remAlarm];
-      const cal = ['📅 Добавить в календарь телефона', 'Календарь напомнит в нужное время', remCalendar];
-      const order = remState.kind === 'alarm' ? [alarm, cal] : [cal, alarm];
-      mk(order[0][0], order[0][1], order[0][2], true);
-      mk(order[1][0], order[1][1], order[1][2], false);
-      mk('🌐 Google Календарь (ссылка)', 'Если есть приложение или сайт Google Календаря', remGoogle);
-      mk('⬇ Скачать файл .ics', 'Подойдёт для любого календаря', remIcs);
+      mk('🌐 Добавить в Google Календарь', 'Календарь напомнит даже при закрытом приложении', remGoogle, true);
+      mk('⬇ Скачать файл .ics', 'Для любого календаря', remIcs);
+      mk('🔊 Проверить звук и вибрацию', 'Как будет выглядеть напоминание', remSignal);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        mk('🔔 Разрешить системные уведомления', 'Когда приложение свёрнуто', () => { Notification.requestPermission().then(() => toast('Готово')); });
+      }
       document.getElementById('remind-panel').classList.remove('hidden');
     }
+
     function closeRemind() {
       const p = document.getElementById('remind-panel');
       if (p) p.classList.add('hidden');
@@ -2622,7 +2994,19 @@
             extra = Array.from(new Set(names)).filter(n => n !== 'constructor' && n !== 'prototype' && n !== 'length' && n !== 'name' && !OBJ_PROTO.has(n)).slice(0, 14).join(', ');
           } catch (e) {}
         }
-        out.push({ k, t, line: k + ' (' + t + ')' + (extra ? ': ' + extra : '') });
+        let srcLines = '';
+        if (v && t === 'object') {
+          try {
+            Object.getOwnPropertyNames(v).forEach(n => {
+              if (OBJ_PROTO.has(n)) return;
+              const f = v[n];
+              if (typeof f !== 'function') return;
+              const src = Function.prototype.toString.call(f);
+              if (src.indexOf('[native code]') === -1) srcLines += '\n      ' + n + ' = ' + src.replace(/\s+/g, ' ').slice(0, 260);
+            });
+          } catch (e) {}
+        }
+        out.push({ k, t, line: k + ' (' + t + ')' + (extra ? ': ' + extra : '') + srcLines });
       });
       // сначала объекты (там обычно и сидят мосты), потом остальное
       out.sort((a, b) => (a.t === 'object' ? 0 : 1) - (b.t === 'object' ? 0 : 1));
@@ -2631,6 +3015,7 @@
 
     function openDiag() {
       closeRemind();
+      closeWorlds();
       const lines = [];
       lines.push('UA: ' + navigator.userAgent);
       lines.push('WebView: ' + (isWebView() ? 'да' : 'нет'));
@@ -2640,6 +3025,10 @@
       lines.push('Вибрация: ' + (navigator.vibrate ? 'есть' : 'нет'));
       lines.push('Геолокация: ' + (navigator.geolocation ? 'есть' : 'нет'));
       lines.push('Онлайн: ' + (navigator.onLine ? 'да' : 'нет'));
+      lines.push('Экран: ' + window.innerWidth + 'x' + window.innerHeight + ', DPR ' + (window.devicePixelRatio || 1) + ', контейнер ' + container.clientWidth + 'x' + container.clientHeight);
+      lines.push('Canvas линий: ' + lineCanvas.width + 'x' + lineCanvas.height + ' (css ' + lineCanvas.style.width + ' x ' + lineCanvas.style.height + ')');
+      lines.push('Заметок: ' + Object.keys(nodes).length + ', на экране: ' + visibleIds.length + ', нарисовано линий: ' + lineStats.edges + ' + пунктиров ' + lineStats.boxEdges);
+      lines.push('Масштаб ' + scale.toFixed(2) + ', сдвиг ' + Math.round(panX) + '/' + Math.round(panY));
       let fg = [];
       try { fg = foreignGlobals(); } catch (e) { fg = ['ошибка: ' + e.message]; }
       lines.push('');
@@ -2762,7 +3151,13 @@
       const w = meta.worlds.find(x => x.id === id);
       name = (name || '').trim().slice(0, 40);
       renamingWorldId = null;
-      if (w && name) { w.name = name; await saveMeta(); renderWorldButton(); }
+      if (w && name) {
+        w.name = name;
+        await saveMeta();
+        renderWorldButton();
+        const ridx = lsGet(REM_INDEX_KEY, {});
+        if (ridx[id]) { ridx[id].name = name; lsSet(REM_INDEX_KEY, ridx); }
+      }
       renderWorldsList();
     }
 
@@ -2793,6 +3188,10 @@
         meta.worlds = meta.worlds.filter(w => w.id !== id);
         await saveMeta();
         renderWorldsList();
+        const ridx = lsGet(REM_INDEX_KEY, {});
+        delete ridx[id];
+        lsSet(REM_INDEX_KEY, ridx);
+        remUpdateBadge();
         toast('Мир «' + name + '» удалён', 3000);
       } catch (e) {
         alert('Не удалось удалить мир: ' + (e && e.message ? e.message : e));
@@ -2870,6 +3269,7 @@
           render();
         }
         closeWorlds();
+        scheduleRemScan();
         if (!silent) toast('Открыт мир «' + w.name + '»', 2000);
         return true;
       } catch (e) {
@@ -3071,7 +3471,7 @@
       noteTyping();
       nodes[id].title = newTitle;
       const trec = nodeEls.get(id);
-      if (trec) renderDateChips(trec.el.querySelector('.node-chips'), newTitle);
+      if (trec) renderDateChips(trec.el.querySelector('.node-chips'), newTitle, id);
       queueSave();
     }
 
@@ -3083,23 +3483,30 @@
         box.text = textarea.value;
         autoResizeTextarea(textarea);
         const chipsEl = textarea.parentNode && textarea.parentNode.querySelector('.date-chips');
-        if (chipsEl) renderDateChips(chipsEl, textarea.value);
+        if (chipsEl) renderDateChips(chipsEl, textarea.value, boxId);
         const rec = boxEls.get(boxId);
         if (rec && rec.el.offsetHeight > 0) boxHeightCache.set(boxId, rec.el.offsetHeight);
         queueSave();
       }
     }
 
+    // Новая карточка встаёт под самой нижней из существующих, чтобы не перекрывать их
+    function nextBoxPos(node) {
+      let y = 60;
+      (node.boxes || []).forEach(b => { y = Math.max(y, (b.offsetY || 0) + boxH(b) + 12); });
+      return { x: 0, y: Math.round(y) };
+    }
+
     function addTextBox(nodeId) {
       saveStateForUndo();
       const node = nodes[nodeId];
-      const count = node.boxes.length;
+      const pos = nextBoxPos(node);
       const newBox = {
         id: 'box_' + Date.now(),
         type: 'text',
         text: '',
-        offsetX: (count * 40) - 40,
-        offsetY: 60 + (count * 30),
+        offsetX: pos.x,
+        offsetY: pos.y,
         width: 240
       };
       node.boxes.push(newBox);
@@ -3205,8 +3612,8 @@
               snippet = makeSnippet(b.text, q);
               break;
             }
-            if ((b.type === 'audio' || b.type === 'video') && (b.name || '').toLowerCase().includes(q)) {
-              snippet = (b.type === 'audio' ? '🎙 ' : '🎬 ') + b.name;
+            if ((b.type === 'audio' || b.type === 'video' || b.type === 'file') && (b.name || '').toLowerCase().includes(q)) {
+              snippet = (b.type === 'audio' ? '🎙 ' : (b.type === 'file' ? '📎 ' : '🎬 ')) + b.name;
               break;
             }
           }
@@ -3317,11 +3724,11 @@
         return false;
       }
       saveStateForUndo();
-      const count = node.boxes.length;
+      const pos = nextBoxPos(node);
       node.boxes.push({
         id, type, mediaRef: true, mime: blob.type || '', name: name || '', size: blob.size,
-        offsetX: (count * 40) - 40,
-        offsetY: 60 + (count * 30),
+        offsetX: pos.x,
+        offsetY: pos.y,
         width: 280
       });
       node.isSelected = true;
@@ -3336,7 +3743,7 @@
       currentAttachNodeId = nodeId;
       const input = document.getElementById('file-input');
       input.value = '';
-      input.accept = type === 'image' ? 'image/*' : (type === 'video' ? 'video/*' : 'audio/*');
+      input.accept = type === 'image' ? 'image/*' : (type === 'video' ? 'video/*' : (type === 'file' ? '*/*' : 'audio/*'));
       
       // Несколько изображений можно выбрать сразу
       if (type === 'image') {
@@ -3398,7 +3805,7 @@
           render();
         } else {
           const file = files[0];
-          const limitMB = type === 'video' ? MAX_VIDEO_MB : MAX_AUDIO_MB;
+          const limitMB = type === 'video' ? MAX_VIDEO_MB : (type === 'file' ? MAX_FILE_MB : MAX_AUDIO_MB);
           if (file.size > limitMB * 1024 * 1024) {
             alert(`Файл слишком большой (больше ${limitMB} МБ). Выберите файл поменьше.`);
             return;
@@ -3501,8 +3908,22 @@
     renderStickyButton();
     initColorPanel();
 
+    // напоминания: проверка раз в 10 секунд и при возвращении в приложение
+    setInterval(remCheck, 10000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { remCheck(); drawLines(); } });
+    window.addEventListener('focus', remCheck);
+    window.addEventListener('pageshow', remCheck);
+    setTimeout(() => { scanReminders(); remCheck(); }, 2500);
+
     resizeLineCanvas();
     window.addEventListener('resize', resizeLineCanvas);
+    window.addEventListener('orientationchange', () => setTimeout(resizeLineCanvas, 300));
+    window.addEventListener('pageshow', () => { resizeLineCanvas(); });
+    window.addEventListener('focus', () => drawLines());
+    lineCanvas.addEventListener('contextlost', () => {});
+    lineCanvas.addEventListener('contextrestored', () => drawLines());
+    // страховка: если WebView «потерял» картинку (после сворачивания и т.п.), линии вернутся сами
+    setInterval(() => { if (document.visibilityState === 'visible') drawLines(); }, 1500);
     if (window.ResizeObserver) new ResizeObserver(resizeLineCanvas).observe(container);
 
     window.onload = init;
